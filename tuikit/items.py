@@ -141,14 +141,27 @@ class MenuItem(TextListItem):
     `shortcut` is a key hint drawn right-aligned (e.g. "c", "Shift+F5");
     `key` the key code that activates the entry while its menu is open (see
     Menu.handle_key) - usually the same key that runs the action outside the
-    menu, so the hint teaches it."""
+    menu, so the hint teaches it. A `destructive` entry (one that throws work
+    away: delete, reset, discard) is drawn red."""
 
     SHORTCUT_GAP = 3  # least columns between the text and its shortcut
 
     def __init__(
-        self, text, action, args=(), is_selectable=True, shortcut="", key=None
+        self,
+        text,
+        action,
+        args=(),
+        is_selectable=True,
+        shortcut="",
+        key=None,
+        destructive=False,
     ):
-        super().__init__(text, is_selectable=is_selectable, dim=not is_selectable)
+        super().__init__(
+            text,
+            colors.ERROR if destructive else colors.NORMAL,
+            is_selectable=is_selectable,
+            dim=not is_selectable,
+        )
         self.action = action
         self.args = list(args) if args else []
         self.shortcut = shortcut

@@ -14,6 +14,9 @@ from gitk.screen import Screen
 from gitk.segmented_items import UncommittedChangesListItem
 from gitk.stage import DISCARD, STAGE, UNSTAGE, file_block
 
+# Actions that throw work away, drawn red in the menu.
+DESTRUCTIVE_ACTIONS = frozenset(("refs.remove", "diff.discard", "diff.discard_line"))
+
 
 class ContextMenu(Menu):
     def __init__(self, app):
@@ -23,15 +26,30 @@ class ContextMenu(Menu):
         self._cycle = None
         self._cycle_index = -1
 
-    def _append(self, label, action, args=(), enabled=True, shortcut="", key=None):
-        self.append(MenuItem(label, action, args, enabled, shortcut, key))
+    def _append(
+        self,
+        label,
+        action,
+        args=(),
+        enabled=True,
+        shortcut="",
+        key=None,
+        destructive=False,
+    ):
+        self.append(MenuItem(label, action, args, enabled, shortcut, key, destructive))
 
     def _append_action(self, action_id, label, action, args=(), enabled=True):
         """A menu entry for a keymap action: shows its key on the right, and
         the key runs the entry while the menu is open."""
         keymap = self.app.keymap
         self._append(
-            label, action, args, enabled, keymap.spec(action_id), keymap.key(action_id)
+            label,
+            action,
+            args,
+            enabled,
+            keymap.spec(action_id),
+            keymap.key(action_id),
+            action_id in DESTRUCTIVE_ACTIONS,
         )
 
     def _append_copy_items(self, view, item):
@@ -151,7 +169,13 @@ class ContextMenu(Menu):
             self._append("Commit staged changes...", self.app.commit_dialog.open)
             self.append(SeparatorItem())
             label = "Clear staged changes" if item._staged else "Clear unstaged changes"
-            self._append(label, view.clean_uncommitted_changes, [item._staged])
+            # Unstaging keeps the work; clearing unstaged changes loses it.
+            self._append(
+                label,
+                view.clean_uncommitted_changes,
+                [item._staged],
+                destructive=not item._staged,
+            )
         else:
             new_ref = self.app.git_refs.new_ref_dialog.create_ref
             selected = view.get_selected_commit_id()

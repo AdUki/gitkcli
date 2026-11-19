@@ -4,7 +4,7 @@
 [0;34;49m│[0;37;49m Open to stage and commit[0;39;49m   [0;34;49mEnter │[0m
 [0;34;49m│[0;37;49m Commit staged changes...[0;39;49m         [0;34;49m│[0m
 [0;34;49m├──────────────────────────────────┤[0m
-[0;34;49m│[0;37;49m Clear unstaged changes[0;39;49m           [0;34;49m│[0m
+[0;34;49m│[0;31;49m Clear unstaged changes[0;39;49m           [0;34;49m│[0m
 [0;34;49m├──────────────────────────────────┤[0m
 [0;34;49m│[0;37;49m Copy line to clipboard[0;39;49m         [0;34;49my │[0m
 [0;34;49m│[0;37;49m Copy range to clipboard[0;39;49m          [0;34;49m│[0m
