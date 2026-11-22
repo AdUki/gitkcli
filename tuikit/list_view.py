@@ -433,7 +433,8 @@ class ListView(View):
         on_done: typing.Optional[typing.Callable[[bool], None]] = None,
     ):
         """Move to the next/previous row the search dialog matches; `repeat`
-        wraps around. `on_done(found)` runs once it ends.
+        wraps around. `on_done(found)` runs once it ends; finding nothing
+        flashes "No match".
 
         The rows are matched as an app Task: a short list is searched at once,
         a long one (a million commits) over several main-loop passes behind a
@@ -447,6 +448,9 @@ class ListView(View):
 
         def done(found):
             self._search_task = None
+            query = getattr(getattr(self._search_dialog, "input", None), "txt", "")
+            if not found and query:
+                self.app.screen.show_flash(f"No match for '{query}'")
             if on_done:
                 on_done(found)
 
