@@ -621,13 +621,17 @@ class GitLogView(ListView):
         self.app.jump_list.record(point)
         return True
 
-    def search(self, backward: bool = False, repeat: bool = False) -> bool:
+    def search(self, backward: bool = False, repeat: bool = False, on_done=None):
         """A search that lands on a match is a jump: record where it started."""
         point = self.app.jump_list.capture()
-        if not super().search(backward, repeat):
-            return False
-        self.app.jump_list.record(point)
-        return True
+
+        def done(found):
+            if found:
+                self.app.jump_list.record(point)
+            if on_done:
+                on_done(found)
+
+        super().search(backward, repeat, done)
 
     def get_selected_commit_id(self):
         selected_item = self.get_selected()

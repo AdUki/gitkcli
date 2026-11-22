@@ -312,13 +312,17 @@ class GitDiffView(ListView):
     def _tracks_position(self) -> bool:
         return self.target is not None and self.target.tracks_position
 
-    def search(self, backward: bool = False, repeat: bool = False) -> bool:
+    def search(self, backward: bool = False, repeat: bool = False, on_done=None):
         """A search that lands on a match is a jump: record where it started."""
         point = self.app.jump_list.capture()
-        if not super().search(backward, repeat):
-            return False
-        self.app.jump_list.record(point)
-        return True
+
+        def done(found):
+            if found:
+                self.app.jump_list.record(point)
+            if on_done:
+                on_done(found)
+
+        super().search(backward, repeat, done)
 
     def set_selected(self, what: int | str | re.Pattern, visible_mode="center") -> bool:
         ret = super().set_selected(what, visible_mode)

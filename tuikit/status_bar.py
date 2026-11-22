@@ -5,8 +5,9 @@
 Each entry is a clickable cell (` 1Help      2Open  …`, spread evenly over the
 width) and binds its key (`curses.KEY_F1` for "F1"). Two transient states
 replace the whole row: a green *flash* (`flash(msg)`, auto-expires after
-FLASH_SECONDS) and a blue *working* bar (`working = msg`) shown while a long
-operation runs.
+FLASH_SECONDS) and a blue *working* bar shown while a long operation runs:
+`working = msg` for one that blocks the UI (or owns the bar), else
+`task_message`, kept by the App while cancellable tasks are pending.
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ class StatusBar:
         self.flash_message = ""
         self.flash_time = 0.0
         self.working = ""
+        self.task_message = ""
 
     def set_entries(self, entries):
         """`entries`: (key label, name, callback) tuples; a label like "F5"
@@ -86,11 +88,12 @@ class StatusBar:
             return
         y = lines - 1
 
-        if self.working:
+        working = self.working or self.task_message
+        if working:
             stdscr.addstr(
                 y,
                 0,
-                self.working[: cols - 1].ljust(cols - 1),
+                working[: cols - 1].ljust(cols - 1),
                 colors.bar_attr(colors.BAR_WORK) | curses.A_BOLD,
             )
             self.hitmap = []  # the cells are hidden: swallow clicks

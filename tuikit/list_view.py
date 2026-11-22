@@ -21,6 +21,7 @@ from tuikit import colors
 from tuikit import keys as K
 from tuikit import mouse as M
 from tuikit.segmented import WindowTopBarItem
+from tuikit.tasks import SEARCHING_MESSAGE, Task
 from tuikit.view import (
     MIN_FLOAT_WIDTH,
     MODE_FULLSCREEN,
@@ -33,6 +34,7 @@ from tuikit.view import (
 
 HSCROLL_BIG_STEP = 10
 WHEEL_STEP = 5
+SEARCH_CHUNK = 500  # rows matched between deadline checks
 
 # Keys that move the cursor without extending the selection: they drop it.
 _PLAIN_MOVES = (
@@ -67,6 +69,7 @@ class ListView(View):
         self._offset_x: int = 0
         self.autoscroll: bool = False  # follow the tail as items are appended
         self._search_dialog = None
+        self._search_task = None  # the pending search(), an app Task
         # Text selection, when `text_selection` is on: the fixed end (anchor)
         # and the moving end (head), each (row, text column); `_sel_lines`
         # selects whole lines (keyboard), `_sel_drag` is a mouse drag in
@@ -423,25 +426,72 @@ class ListView(View):
 
     # -- search ---------------------------------------------------------------
 
-    def search(self, backward: bool = False, repeat: bool = False) -> bool:
+    def search(
+        self,
+        backward: bool = False,
+        repeat: bool = False,
+        on_done: typing.Optional[typing.Callable[[bool], None]] = None,
+    ):
         """Move to the next/previous row the search dialog matches; `repeat`
-        wraps around. True when one was found."""
-        if not self._search_dialog:
-            return False
+        wraps around. `on_done(found)` runs once it ends.
 
+        The rows are matched as an app Task: a short list is searched at once,
+        a long one (a million commits) over several main-loop passes behind a
+        "Searching..." bar, which Esc cancels (on_done is not called then). A
+        new search replaces this view's pending one."""
+        self.drop_search()
+        if not self._search_dialog:
+            if on_done:
+                on_done(False)
+            return
+
+        def done(found):
+            self._search_task = None
+            if on_done:
+                on_done(found)
+
+        def cancelled():
+            self._search_task = None
+            self.app.screen.show_flash("Search cancelled")
+
+        self._search_task = Task(
+            self._search_steps(backward, repeat),
+            message=SEARCHING_MESSAGE,
+            on_done=done,
+            on_cancel=cancelled,
+        )
+        self.app.start_task(self._search_task)
+
+    def drop_search(self):
+        """Quietly end this view's pending search(), if any."""
+        if self._search_task is not None:
+            self._search_task.drop()
+            self._search_task = None
+
+    def _search_steps(self, backward: bool, repeat: bool):
+        """The search() generator: yields every SEARCH_CHUNK rows, returns
+        whether it landed on a match."""
+        start = self._selected
+        count = len(self.items)
         ranges = []
         if not backward:
-            ranges.append(range(self._selected + 1, len(self.items)))
+            ranges.append(range(start + 1, count))
             if repeat:
-                ranges.append(range(0, self._selected + 1))
+                ranges.append(range(0, start + 1))
         else:
-            ranges.append(range(self._selected - 1, -1, -1))
+            ranges.append(range(start - 1, -1, -1))
             if repeat:
-                ranges.append(range(len(self.items) - 1, self._selected - 1, -1))
+                ranges.append(range(count - 1, start - 1, -1))
 
+        matches = self._search_dialog.matches
+        n = 0
         for search_range in ranges:
             for i in search_range:
-                if self._search_dialog.matches(self.items[i]):
+                n += 1
+                if n % SEARCH_CHUNK == 0:
+                    yield
+                # The list may have been cleared or reloaded meanwhile.
+                if i < len(self.items) and matches(self.items[i]):
                     self.set_selected(i)
                     return True
         return False

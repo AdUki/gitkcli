@@ -14,6 +14,7 @@ import shlex
 
 from tuikit import keys as K
 from tuikit.dialogs import Dialog, InputDialog, SearchDialog
+from tuikit.tasks import SEARCHING_MESSAGE, Task
 from tuikit import colors
 from tuikit.items import (
     Item,
@@ -800,7 +801,6 @@ _ERE_SPECIAL = re.compile(r"([.^$*+?()\[\]{}|\\])")
 
 
 class GitSearchDialogPopup(SearchDialog):
-    _WORKING_BAR = "Working: searching commits ..."
     _TYPES = [
         ("txt", "[Txt]"),
         ("id", "[ID]"),
@@ -824,6 +824,9 @@ class GitSearchDialogPopup(SearchDialog):
             s for _, s in self._type_segments
         ]
         self.change_search_type("txt")
+        # The pending `git log` behind a non-[Txt] search, as an app Task: the
+        # bar shows "Searching..." and Esc stops the job.
+        self._git_task = None
 
     def change_search_type(self, new_type):
         self.search_type = new_type
@@ -842,6 +845,7 @@ class GitSearchDialogPopup(SearchDialog):
         key = event.key
         if key in K.ENTER_KEYS:
             if self.search_type == "txt":
+                self._drop_git_search()  # replaced by this search
                 return super().handle_key(event)
 
             if not self.input.txt:
@@ -879,15 +883,7 @@ class GitSearchDialogPopup(SearchDialog):
                 args.append(f"*{self.input.txt}*")
 
             self.add_query_to_history()
-            # dim=False: the search runs off the event loop, so the UI stays
-            # live - the bar is only a "still searching" hint, which a diff
-            # search over a big repo needs (it can take tens of seconds).
-            self.app.screen.show_working(self._WORKING_BAR, dim=False)
-            self.app.git_log.job_search.start_job(
-                args,
-                on_finished=self._search_finished,
-                scoped=self.search_type != "id",
-            )
+            self._start_git_search(args, scoped=self.search_type != "id")
 
         elif key == K.KEY_TAB:  # cycle through search types
             self.parent_list_view.dirty = True
@@ -901,7 +897,36 @@ class GitSearchDialogPopup(SearchDialog):
 
         return True
 
-    def _search_finished(self):
+    def _start_git_search(self, args, scoped):
+        """Run the `git log` that fills found_ids, replacing a pending search
+        (its job restarts; a pending n/N stops). It runs off the event loop
+        - a diff search over a big repo can take tens of seconds - so the UI
+        stays live behind the "Searching..." bar, and Esc stops it."""
+        self._drop_git_search()
+        self.parent_list_view.drop_search()
+        task = Task(message=SEARCHING_MESSAGE, on_cancel=self._git_search_cancelled)
+        self._git_task = task
+        self.app.git_log.job_search.start_job(
+            args,
+            on_finished=lambda: self._search_finished(task),
+            scoped=scoped,
+        )
+        self.app.start_task(task)
+
+    def _drop_git_search(self):
+        if self._git_task is not None:
+            self._git_task.drop()
+            self._git_task = None
+            self.app.git_log.job_search.stop_job()
+
+    def _git_search_cancelled(self):
+        """Esc: stop the job. The matches found so far stay highlighted (and
+        n/N step through them)."""
+        self._git_task = None
+        self.app.git_log.job_search.stop_job()
+        self.app.screen.show_flash("Search cancelled")
+
+    def _search_finished(self, task):
         """Move the cursor onto a match once the git search returns, the way
         Enter does for a [Txt] search. The job only fills found_ids, so without
         this a search that took seconds ends with no visible effect beyond
@@ -910,20 +935,26 @@ class GitSearchDialogPopup(SearchDialog):
         A search that lands announces itself (the cursor moved, the row is
         highlighted); one that finds nothing to land on has nothing to show, so
         say so on the bottom bar."""
-        # Only drop the bar if it is still ours: a reload started meanwhile
-        # (which owns the bar until its first rows arrive) must keep its own.
-        if self.app.screen.working_message == self._WORKING_BAR:
-            self.app.screen.clear_working()
+        if task is not self._git_task:
+            return  # replaced by a newer search
+        self._git_task = None
+        task.finish()
+        query = self.input.txt
         found = len(self.app.git_log.job_search.found_ids)
         if not found:
-            self.app.screen.show_flash(f"No commit matches '{self.input.txt}'")
-        elif not self.parent_list_view.search(repeat=True):
-            # Matches exist but none is in the log view - e.g. the log was
-            # opened on revisions that exclude them.
-            plural = "" if found == 1 else "es"
-            self.app.screen.show_flash(
-                f"{found} match{plural} for '{self.input.txt}', none in this log"
-            )
+            self.app.screen.show_flash(f"No commit matches '{query}'")
+            return
+
+        def landed(hit):
+            if not hit:
+                # Matches exist but none is in the log view - e.g. the log was
+                # opened on revisions that exclude them.
+                plural = "" if found == 1 else "es"
+                self.app.screen.show_flash(
+                    f"{found} match{plural} for '{query}', none in this log"
+                )
+
+        self.parent_list_view.search(repeat=True, on_done=landed)
 
 
 class MessageLineItem(UserInputListItem):

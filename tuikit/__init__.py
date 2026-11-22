@@ -16,6 +16,8 @@ What it gives you on top of plain curses:
   rows' natural widths; dialogs and menus pack themselves when shown, so
   they are never sized by hand;
 - a Midnight-Commander-style function-key bar with flash and progress states;
+- tasks: long work (a search through a million rows) run a slice per
+  main-loop pass behind a status-bar message, cancelled by Esc;
 - a three-tier palette (256 colours / 8 colours / monochrome) chosen from the
   terminal, honouring NO_COLOR;
 - clean input events: `KeyEvent`, and `MouseEvent`s with handler-local
@@ -23,7 +25,7 @@ What it gives you on top of plain curses:
 
 Layering (each module imports only those above it):
 
-    keys, mouse, colors        leaves
+    keys, mouse, colors, tasks leaves
     segments, items            rows and their pieces
     segmented                  rows of segments (buttons, title bar)
     view, list_view            views
@@ -99,6 +101,7 @@ from tuikit.split import (
     SplitLayout,
 )
 from tuikit.status_bar import StatusBar
+from tuikit.tasks import Task
 from tuikit.view import MODE_FULLSCREEN, MODE_WINDOW, View
 
 __version__ = "0.1.0"
@@ -141,6 +144,7 @@ __all__ = [
     "SplitLayout",
     "StatusBar",
     "StdLog",
+    "Task",
     "TextListItem",
     "TextSegment",
     "ToggleSegment",

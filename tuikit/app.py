@@ -11,12 +11,15 @@
 
 Event loop, per iteration: run `process_background()` (poll worker threads,
 timers; return True while busy so the loop polls fast instead of every
-IDLE_POLL_MS), redraw if anything changed (input, background work, a view
-marked dirty), then read one key event and dispatch it:
+IDLE_POLL_MS) and a slice of each pending `Task` (`start_task`), redraw if
+anything changed (input, background work, a view marked dirty), then read one
+key event and dispatch it:
 
 1. mouse reports go to `screen.dispatch_mouse()`,
 2. a terminal resize to `screen.resize()`,
-3. any other key to the active view's `handle_key()`; if it is not consumed,
+3. Esc while tasks are pending (and no popup is open) cancels them; one
+   just after a pending task ended is dropped (it came too late to cancel),
+4. any other key to the active view's `handle_key()`; if it is not consumed,
    to `handle_global_key()` (default: q/Esc close the top view, status-bar
    function keys run their entry).
 
@@ -29,14 +32,20 @@ from __future__ import annotations
 
 import curses
 import logging
+import time
 import traceback
+import typing
 
+from tuikit import keys as K
 from tuikit.keys import KeyReader
 from tuikit.mouse import MouseTracker
 from tuikit.screen import Screen
+from tuikit.tasks import TASK_SLICE, Task
 
 FAST_POLL_MS = 5  # getch timeout while background work or a flash is live
 IDLE_POLL_MS = 100
+# An Esc this soon after a task left the bar was meant to cancel it.
+ESC_GRACE = 1.0
 
 
 class StdLog:
@@ -76,6 +85,9 @@ class App:
         self.mouse = MouseTracker()
         self.keyboard = KeyReader()
         self.log = StdLog(self.name)
+        self.tasks: typing.List[Task] = []
+        # When the last task that showed on the bar ended (see dispatch_key).
+        self._shown_task_ended_at = 0.0
 
     @property
     def log(self):
@@ -131,6 +143,50 @@ class App:
     def quit(self):
         self.running = False
 
+    # -- tasks ----------------------------------------------------------------
+
+    def start_task(self, task: Task) -> Task:
+        """Run the first slice of `task` right away - short work finishes here,
+        before the next frame, and never shows on the bar - and keep the rest
+        for the main loop."""
+        task.app = self
+        self.tasks.append(task)
+        self._update_task_bar()
+        task.run(time.monotonic() + TASK_SLICE)
+        task.shown = not task.done  # it outlived its first slice: on the bar
+        return task
+
+    def cancel_tasks(self) -> bool:
+        """Cancel every pending task (Esc). True if there was any."""
+        if not self.tasks:
+            return False
+        for task in list(self.tasks):
+            task.cancel()
+        return True
+
+    def run_tasks(self) -> bool:
+        """One slice of the pending tasks; True if there were any (the frame
+        after the last one ends must still repaint the bar)."""
+        if not self.tasks:
+            return False
+        deadline = time.monotonic() + TASK_SLICE
+        for task in list(self.tasks):
+            task.run(deadline)
+        return True
+
+    def _task_ended(self, task: Task):
+        if task in self.tasks:
+            self.tasks.remove(task)
+            if task.shown:
+                self._shown_task_ended_at = time.monotonic()
+        self._update_task_bar()
+
+    def _update_task_bar(self):
+        if self.screen is not None and self.screen.status_bar:
+            self.screen.status_bar.task_message = (
+                self.tasks[-1].message if self.tasks else ""
+            )
+
     # -- running --------------------------------------------------------------
 
     def run(self):
@@ -148,6 +204,7 @@ class App:
             user_input = True
             while self.running:
                 busy = self.process_background()
+                busy = self.run_tasks() or busy
                 # A flash auto-expires on a timer: keep redrawing while it shows.
                 flash = self.screen.flash_active()
                 if busy or user_input or flash or self.screen.needs_redraw():
@@ -179,6 +236,15 @@ class App:
             self.screen.resize()
         else:
             active = self.screen.get_active_view()
+            # Esc cancels pending work first - unless a popup is open, whose
+            # Esc closes it.
+            if event.key == K.KEY_ESC and not (active is not None and active.is_popup):
+                if self.cancel_tasks():
+                    return
+                # Pressed to cancel work that ended a moment before: swallow
+                # it, or it falls through to the view (where Esc may quit).
+                if time.monotonic() - self._shown_task_ended_at < ESC_GRACE:
+                    return
             if active is not None and active.handle_key(event):
                 active.dirty = True
             else:
