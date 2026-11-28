@@ -1,0 +1,16 @@
+# Force-delete an UNMERGED branch from the keyboard: Del on "ahead/experimental"
+# (j*1) runs `git branch -d`, which fails "not fully merged" and pops the red
+# confirm dialog; pressing Del again accepts it as [Force delete] (`git branch
+# -D`), so the branch disappears without moving focus off [Cancel].
+size      120x40
+config    default
+launch
+key       <F2>
+wait      stable
+key       j
+key       <Del>
+wait      stable
+capture   confirm
+key       <Del>
+wait      2.5
+capture   force_deleted
