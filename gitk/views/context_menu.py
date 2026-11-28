@@ -450,6 +450,8 @@ class ContextMenu(Menu):
                 ("Delete anyway? Unmerged commits will be lost.", Screen.C_ERROR),
             ],
             label="[Force delete]",
+            # The remove key (Del by default) again = force delete.
+            confirm_keys=(self.app.keymap.key("refs.remove"),),
             # Local and instant; the branch just disappears from the refs list.
             # The remote-side deletes (remove_remote_ref / remove_tag) hit the
             # network and keep their bar.

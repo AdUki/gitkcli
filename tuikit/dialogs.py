@@ -112,16 +112,26 @@ class MessageBox(Dialog):
 
 class ConfirmDialog(MessageBox):
     """Yes/cancel popup. y confirms, n/q/Esc cancels; focus defaults to
-    [Cancel] (these are usually destructive confirmations)."""
+    [Cancel] (these are usually destructive confirmations). `confirm_keys`
+    are extra keys that confirm this one popup - e.g. the key that started
+    the action, so pressing it again goes ahead."""
 
     def __init__(self, app, id="confirm"):
         super().__init__(app, id)
         self._on_confirm = lambda: None
+        self._confirm_keys = ()
 
     def confirm(
-        self, title, lines, on_confirm, confirm_label="[Yes]", cancel_label="[Cancel]"
+        self,
+        title,
+        lines,
+        on_confirm,
+        confirm_label="[Yes]",
+        cancel_label="[Cancel]",
+        confirm_keys=(),
     ):
         self._on_confirm = on_confirm
+        self._confirm_keys = tuple(k for k in confirm_keys if k is not None)
         self.set_title(title)
         self.show_message(
             lines,
@@ -140,7 +150,7 @@ class ConfirmDialog(MessageBox):
 
     def handle_key(self, event):
         key = event.key
-        if key in (ord("y"), ord("Y")):
+        if key in (ord("y"), ord("Y")) or key in self._confirm_keys:
             self._confirm()
         elif key in (curses.KEY_EXIT, ord("n"), ord("N"), ord("q")):
             self.hide()

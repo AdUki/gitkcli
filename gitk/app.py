@@ -66,13 +66,15 @@ class App(tuikit.App):
         title="",
         lines=(),
         label="[Yes]",
+        confirm_keys=(),
         quiet=False,
         input=None,
     ):
         """Run a git command and react to the result. On success: run the
         requested refreshes and log `ok`. On a forceable rejection (`retry` set,
         not already forcing, and a `reasons` substring in stderr): pop a confirm
-        dialog. Otherwise log `err` + stderr. Returns the CompletedProcess.
+        dialog (`confirm_keys`: extra keys that accept it). Otherwise log
+        `err` + stderr. Returns the CompletedProcess.
 
         `quiet` drops both bits of bottom-bar ceremony - the in-progress bar
         (with its screen dim) and the green success flash - for commands that
@@ -105,7 +107,11 @@ class App(tuikit.App):
                     self.log.info(ok) if quiet else self.log.success(ok)
             elif retry and not force and any(r in result.stderr for r in reasons):
                 self.confirm_dialog.confirm(
-                    title, list(lines), retry, confirm_label=label
+                    title,
+                    list(lines),
+                    retry,
+                    confirm_label=label,
+                    confirm_keys=confirm_keys,
                 )
             else:
                 self.log.error(f"{err}: {result.stderr}")
