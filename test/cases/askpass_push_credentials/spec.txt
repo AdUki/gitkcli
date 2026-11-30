@@ -1,0 +1,30 @@
+# git asking for credentials during a push (an HTTP remote answering 401) used
+# to hang the app on "Working: git push ...": git prompted on the terminal
+# curses owns. Now the question pops up as "git asks" with a field to answer
+# in (the password masked). authsrv.py rejects every login, so the push ends
+# in the error dialog. Remote "auth" sorts first, so [Push] targets it.
+size      120x40
+config    default
+run       python3 "$GKC_TEST_DIR/authsrv.py" 38517
+run       git remote add auth http://127.0.0.1:38517/r.git
+launch
+key       <F2>
+wait      stable
+key       j
+key       <F7>
+wait      stable
+key       <Down>*4
+key       <Enter>
+wait      stable
+key       <Enter>
+wait      1
+capture   username
+text      "simon"
+key       <Enter>
+wait      1
+text      "secret"
+wait      stable
+capture   password_masked
+key       <Enter>
+wait      1
+capture   auth_failed

@@ -1,0 +1,24 @@
+# A push to a server that never answers keeps the UI live: the bar says
+# "(Esc to cancel)" and Esc kills the push (and its git-remote-http), flashes
+# "Cancelled: ..." and leaves the app running (the Esc does not reach the
+# view, where it would quit). Remote "blocked" sorts first, so [Push]
+# targets it.
+size      120x40
+config    default
+run       python3 "$GKC_TEST_DIR/authsrv.py" 38518
+run       git remote add blocked http://127.0.0.1:38518/hang/r.git
+launch
+key       <F2>
+wait      stable
+key       j
+key       <F7>
+wait      stable
+key       <Down>*4
+key       <Enter>
+wait      stable
+key       <Enter>
+wait      1
+capture   hanging
+key       <Esc>
+wait      stable
+capture   cancelled

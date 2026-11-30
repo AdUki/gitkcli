@@ -23,7 +23,8 @@ golden to see colour, e.g. the selected row's background highlight).
     config default        config/<name> template (pins preferences)
     launch [args]         start app; args go to it (e.g. launch --graph)
     demo NAME [args]      start demos/NAME.py instead (tuikit library demos)
-    run <shell>           shell cmd in the work repo (setup / external change)
+    run <shell>           shell cmd in the work repo (setup / external change;
+                          $GKC_TEST_DIR is test/, e.g. for authsrv.py)
     key <tokens>          send keys; *N repeats; bare chars literal
     text "literal"        type a string (e.g. into search)
     mouse VERB COL ROW    click | dblclick | rclick at 1-based screen coords

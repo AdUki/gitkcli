@@ -1,0 +1,21 @@
+# Esc on git's question (here "Username for ...") refuses it and cancels the
+# whole command - ssh would otherwise just ask again - instead of answering.
+size      120x40
+config    default
+run       python3 "$GKC_TEST_DIR/authsrv.py" 38519
+run       git remote add auth http://127.0.0.1:38519/r.git
+launch
+key       <F2>
+wait      stable
+key       j
+key       <F7>
+wait      stable
+key       <Down>*4
+key       <Enter>
+wait      stable
+key       <Enter>
+wait      1
+capture   username
+key       <Esc>
+wait      stable
+capture   cancelled

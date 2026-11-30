@@ -175,9 +175,15 @@ class Runner:
         return h
 
     def _run_shell(self, cmd, repo, env):
-        """Run a shell command in the work repo (external change / setup)."""
+        """Run a shell command in the work repo (external change / setup).
+        $GKC_TEST_DIR is this directory (helpers like authsrv.py)."""
         r = subprocess.run(
-            cmd, shell=True, cwd=repo, env=env, capture_output=True, text=True
+            cmd,
+            shell=True,
+            cwd=repo,
+            env={**env, "GKC_TEST_DIR": HERE},
+            capture_output=True,
+            text=True,
         )
         if r.returncode != 0:
             raise CaseError(f"run failed ({cmd!r}): {r.stderr.strip()}")
