@@ -23,6 +23,10 @@ key event and dispatch it:
    to `handle_global_key()` (default: q/Esc close the top view, status-bar
    function keys run their entry).
 
+`wait_for(done, on_cancel)` runs the same loop from inside a call that must
+block on outside work (a subprocess): the screen stays live, Esc cancels, and a
+popup opened meanwhile (a prompt the work needs answered) takes input.
+
 Override hooks: `setup`, `process_background`, `handle_global_key`,
 `show_context_menu`. `log` is replaceable by anything with
 debug/info/success/warning/error(str).
@@ -88,6 +92,10 @@ class App:
         self.tasks: typing.List[Task] = []
         # When the last task that showed on the bar ended (see dispatch_key).
         self._shown_task_ended_at = 0.0
+        # wait_for(): nesting depth, and the events held until it ends.
+        self._waiting = 0
+        self._held_events: typing.List = []
+        self._wait_cancels: typing.List[typing.Callable] = []
 
     @property
     def log(self):
@@ -199,32 +207,94 @@ class App:
         self.main_loop()
 
     def main_loop(self):
-        stdscr = self.screen.stdscr
         try:
             user_input = True
             while self.running:
-                busy = self.process_background()
-                busy = self.run_tasks() or busy
-                # A flash auto-expires on a timer: keep redrawing while it shows.
-                flash = self.screen.flash_active()
-                if busy or user_input or flash or self.screen.needs_redraw():
-                    try:
-                        self.screen.draw_visible_views()
-                    except curses.error as e:
-                        self.log.warning(
-                            f"Curses exception: {str(e)}\n{traceback.format_exc()}"
-                        )
-
-                if not self.screen.get_active_view():
+                event = self._loop_pass(redraw=user_input)
+                if event is False:
                     break
-
-                stdscr.timeout(FAST_POLL_MS if busy or flash else IDLE_POLL_MS)
-                event = self.keyboard.read(stdscr)
                 user_input = event is not None
                 if event is not None:
                     self.dispatch_key(event)
         except KeyboardInterrupt:
             pass
+
+    def _loop_pass(self, redraw=False, busy=False):
+        """One pass of the loop up to the input: poll background work and
+        tasks, redraw if anything changed, then read one key event (None on
+        timeout; keys held during a `wait_for` come first). False when no view
+        is left to show."""
+        busy = self.process_background() or busy
+        busy = self.run_tasks() or busy
+        # A flash auto-expires on a timer: keep redrawing while it shows.
+        flash = self.screen.flash_active()
+        if busy or redraw or flash or self.screen.needs_redraw():
+            try:
+                self.screen.draw_visible_views()
+            except curses.error as e:
+                self.log.warning(
+                    f"Curses exception: {str(e)}\n{traceback.format_exc()}"
+                )
+
+        if not self.screen.get_active_view():
+            return False
+
+        if self._held_events and not self._waiting:
+            return self._held_events.pop(0)
+        stdscr = self.screen.stdscr
+        stdscr.timeout(FAST_POLL_MS if busy or flash else IDLE_POLL_MS)
+        return self.keyboard.read(stdscr)
+
+    def wait_for(self, done: typing.Callable[[], bool], on_cancel=None):
+        """Keep the UI live until `done()` is true: for a caller that must
+        block on outside work (a subprocess) yet stay cancellable and able to
+        ask the user something.
+
+        Meanwhile the screen keeps drawing, background work is polled, and:
+        Esc (or `cancel_wait()`) calls `on_cancel()` (once); a popup opened during the wait (a
+        prompt the work needs answered) gets the keys and the mouse as usual;
+        a resize is handled; every other event is held and replayed once the
+        wait is over - as if the UI had been blocked, minus the freeze."""
+        depth = len(self.screen.showed_views)
+        cancelled = False
+
+        def cancel():
+            nonlocal cancelled
+            if on_cancel is not None and not cancelled:
+                cancelled = True
+                on_cancel()
+
+        self._waiting += 1
+        self._wait_cancels.append(cancel)
+        try:
+            redraw = True
+            while not done():
+                event = self._loop_pass(redraw=redraw, busy=True)
+                redraw = event is not None and event is not False
+                if not redraw:
+                    continue
+                prompt_open = len(self.screen.showed_views) > depth
+                if prompt_open or event.key == curses.KEY_RESIZE:
+                    self.dispatch_key(event)
+                elif event.key == K.KEY_ESC:
+                    cancel()
+                else:
+                    self._held_events.append(event)
+        finally:
+            self._waiting -= 1
+            self._wait_cancels.remove(cancel)
+            # An Esc that arrives just after the work ended was meant to
+            # cancel it: don't let it reach a view (where Esc may quit).
+            self._shown_task_ended_at = time.monotonic()
+
+    def cancel_wait(self) -> bool:
+        """Cancel the innermost `wait_for` as Esc would - for a popup opened
+        during it whose own cancel means "stop the whole thing". True if a
+        wait was running."""
+        if not self._wait_cancels:
+            return False
+        self._wait_cancels[-1]()
+        return True
 
     def dispatch_key(self, event):
         if event.key == curses.KEY_MOUSE:

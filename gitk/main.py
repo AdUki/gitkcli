@@ -6,6 +6,7 @@ wiring.
 from saved config, and runs tuikit's event loop (App.main_loop) until exit.
 """
 
+import atexit
 import curses
 import subprocess
 import sys
@@ -14,8 +15,10 @@ import typing
 from tuikit.dialogs import ConfirmDialog, ErrorDialog
 
 from gitk.app import App
+from gitk.askpass import AskpassServer
 from gitk.config import load_config
 from gitk.dialogs import (
+    AskpassDialogPopup,
     CommandDialogPopup,
     CommitDialogPopup,
     InitRepoDialogPopup,
@@ -34,6 +37,9 @@ from gitk.views import ContextMenu, GitDiffView, GitLogView, GitRefsView
 def launch_curses(stdscr, git_args: typing.List, cmd_args: typing.List):
 
     app = App()
+    # Before anything runs git: its questions must reach the popup.
+    app.askpass = AskpassServer()
+    atexit.register(app.askpass.close)  # also on a crash
 
     app.screen = Screen(app, stdscr)
     app.log = Log(app)
@@ -48,6 +54,7 @@ def launch_curses(stdscr, git_args: typing.List, cmd_args: typing.List):
     app.confirm_dialog = ConfirmDialog(app, ID_CONFIRM_DIALOG)
     app.error_dialog = ErrorDialog(app, ID_ERROR_DIALOG)
     app.commit_dialog = CommitDialogPopup(app)
+    app.askpass_dialog = AskpassDialogPopup(app)
 
     _cfg = load_config()
     app.git_log.show_commit_id = _cfg["git_log"]["show_commit_id"]

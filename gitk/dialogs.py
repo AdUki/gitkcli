@@ -1,5 +1,5 @@
 """gitk's dialogs: reset, ref-push, git command, preferences, new-ref, the
-commit search, and the commit message. (Generic popups - message boxes, the input and search
+commit search, the commit message, and git's own questions (askpass). (Generic popups - message boxes, the input and search
 prompts - come from tuikit.dialogs.)
 
 They reach the views and services through the App struct (`self.app`).
@@ -36,7 +36,9 @@ from tuikit.view import MODE_FULLSCREEN
 
 from gitk import keymap as KM
 from gitk.config import update_config
+from gitk.askpass import is_secret
 from gitk.ids import (
+    ID_ASKPASS,
     ID_COMMIT,
     ID_GIT_COMMAND,
     ID_GIT_LOG_SEARCH,
@@ -1276,3 +1278,102 @@ class InitRepoDialogPopup(Dialog):
         else:
             super().handle_key(event)
         return True  # modal: nothing else makes sense without a repository
+
+
+class AskpassDialogPopup(Dialog):
+    """A question git (or ssh) asks while a command runs - "Username for
+    'https://...':", a password, a key passphrase, a host-key confirmation:
+    the prompt as git wrote it and a field to answer in (masked for secrets).
+    Enter answers; Esc / [Cancel] refuses and cancels the command (ssh would
+    otherwise just ask again).
+
+    Questions come from the askpass server (gitk.askpass) through
+    `App.process_background`; one is shown at a time, the rest queue."""
+
+    min_width = 50
+
+    def __init__(self, app):
+        super().__init__(app, ID_ASKPASS, " git asks")
+        self.questions = []  # pending; questions[0] is the one shown
+        self.input = UserInputListItem()
+        self._dimmed = False
+
+    def ask(self, question):
+        self.questions.append(question)
+        if len(self.questions) == 1:
+            self._show_next()
+
+    def _show_next(self):
+        question = self.questions[0]
+        self.clear()
+        self.append(SpacerListItem())
+        lines = [line for line in question.prompt.splitlines() if line.strip()]
+        for line in lines or [question.prompt]:
+            self.append(TextListItem("  " + line, is_selectable=False))
+        self.input = UserInputListItem(
+            mask="*" if is_secret(question.prompt) else "", indent=2
+        )
+        self.append(self.input)
+        self.append(SpacerListItem())
+        self.set_button_row(
+            button_row(
+                ButtonSegment("[Ok]", self._answer),
+                TextSegment("   "),
+                ButtonSegment("[Cancel]", self._refuse),
+            )
+        )
+        self._selected = self.items.index(self.input)
+        if not self.is_active():
+            # The screen is dimmed while the command runs; the question is
+            # what the user must deal with now.
+            self._dimmed = self.app.screen.dimmed
+            self.app.screen.dimmed = False
+        self.show()
+
+    def _finish(self, text):
+        question = self.questions.pop(0)
+        question.answer(text)
+        self._next_or_hide()
+        return True
+
+    def _next_or_hide(self):
+        if self.questions:
+            self._show_next()
+        else:
+            self.hide()
+            # Dim again only if the command is still running (its bar is up).
+            screen = self.app.screen
+            screen.dimmed = self._dimmed and bool(screen.working_message)
+
+    def _answer(self):
+        return self._finish(self.input.get_text())
+
+    def _refuse(self):
+        self._finish(None)
+        self.app.cancel_wait()
+        return True
+
+    def poll(self):
+        """Drop questions whose asker went away (the command was cancelled or
+        timed out): their popup must not linger."""
+        if not self.questions:
+            return
+        gone = [q for q in self.questions if q.asker_gone()]
+        if not gone:
+            return
+        shown = self.questions[0]
+        for question in gone:
+            question.close()
+            self.questions.remove(question)
+        if shown in gone:
+            self._next_or_hide()
+
+    def handle_key(self, event):
+        key = event.key
+        if key in K.ENTER_KEYS and self.get_selected() is self.input:
+            self._answer()
+        elif key == curses.KEY_EXIT:
+            self._refuse()
+        else:
+            super().handle_key(event)
+        return True  # modal

@@ -493,7 +493,9 @@ class ContextMenu(Menu):
         # the other local-ref commands (run_git's `quiet`).
         quiet = not remotes
         if not quiet:
-            self.app.screen.show_working(f"Working: deleting tag {tag_name} ...")
+            self.app.screen.show_working(
+                f"Working: deleting tag {tag_name} ... (Esc to cancel)"
+            )
         try:
             result = Job.run_job(self.app, ["git", "tag", "-d", tag_name])
             if result.returncode == 0:
@@ -503,6 +505,9 @@ class ContextMenu(Menu):
                 result = Job.run_job(
                     self.app, ["git", "push", "--delete", remote, tag_name]
                 )
+                if result.cancelled:
+                    self.app.log.warning(f"Cancelled deleting tag {tag_name}")
+                    break
                 if result.returncode == 0:
                     removed_from_remotes.append(remote)
         finally:

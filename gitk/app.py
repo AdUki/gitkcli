@@ -42,6 +42,9 @@ class App(tuikit.App):
         # Back/forward history shared by the log and diff panes, `app.jump_list`.
         self.jump_list = JumpList(self)
         self.commit_dialog: "CommitDialogPopup" = None
+        # Where git's questions (a password, ...) arrive, and their popup.
+        self.askpass: "AskpassServer" = None
+        self.askpass_dialog: "AskpassDialogPopup" = None
         self._toplevel = None
 
     def git_toplevel(self) -> str:
@@ -91,12 +94,15 @@ class App(tuikit.App):
         # probes re-stat the whole tree right after a checkout).
         previous_message = self.screen.working_message
         previous_dim = self.screen.dimmed
-        message = "Working: " + " ".join(args) + " ..."
+        message = "Working: " + " ".join(args) + " ... (Esc to cancel)"
         if not quiet:
             self.screen.show_working(message)
         try:
             result = Job.run_job(self, args, input=input)
-            if result.returncode == 0:
+            if result.cancelled:
+                self.log.warning("Cancelled: " + " ".join(args))
+                self.screen.show_flash("Cancelled: " + " ".join(args))
+            elif result.returncode == 0:
                 if refresh_head:
                     self.git_log.refresh_head()
                 if reload_refs:
@@ -190,11 +196,20 @@ class App(tuikit.App):
         self.quit()
         for job in Job.jobs.values():
             job.stop_job()
+        if self.askpass is not None:
+            self.askpass.close()
+            self.askpass = None
 
     # -- tuikit.App hooks -----------------------------------------------------
 
     def process_background(self) -> bool:
-        return Job.process_all_jobs()
+        busy = Job.process_all_jobs()
+        if self.askpass is not None and self.askpass_dialog is not None:
+            for question in self.askpass.poll():
+                self.askpass_dialog.ask(question)
+                busy = True
+            self.askpass_dialog.poll()
+        return busy
 
     def show_context_menu(self, item, view=None) -> bool:
         return self.context_menu.show_context_menu(item)

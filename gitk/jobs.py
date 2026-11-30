@@ -14,6 +14,7 @@ import gc
 import os
 import queue
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -68,10 +69,29 @@ def raw_line(bytearr: bytes) -> str:
     return bytearr.decode("utf-8", errors="surrogateescape")
 
 
-def _git_env():
+# A command still running after this long is waited for with the UI live
+# (App.wait_for): it may be slow (the network) or need an answer (a password).
+QUICK_WAIT = 0.05
+
+
+def _git_env(app=None):
     """Pin LC_ALL=C so git speaks English: callers parse stdout/stderr to
-    detect conditions like "already exists" / "non-fast-forward"."""
-    return {**os.environ, "LC_ALL": "C"}
+    detect conditions like "already exists" / "non-fast-forward". With the
+    app's askpass server, git's and ssh's questions come to its popup."""
+    env = {**os.environ, "LC_ALL": "C"}
+    askpass = getattr(app, "askpass", None)
+    if askpass is not None:
+        env.update(askpass.env())
+    return env
+
+
+def _kill_group(proc):
+    """Stop `proc` and what it started (git push runs git-remote-https or ssh,
+    which may run the askpass helper): it leads its own process group."""
+    try:
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
 
 
 class Job:
@@ -85,18 +105,46 @@ class Job:
 
     @classmethod
     def run_job(cls, app, args, input=None):
-        """Run a command to completion (blocking). `input` (str) is fed to
-        its stdin."""
+        """Run a command to completion and return its CompletedProcess.
+        `input` (str) is fed to its stdin.
+
+        The command has no terminal (its own session, stdin not the tty): a
+        question it asks goes to the askpass popup instead of hanging on the
+        tty curses owns. One that outlives QUICK_WAIT is waited for with the UI
+        live, so the popup can show and Esc can cancel it - the result then
+        has `cancelled` set (and a non-zero returncode)."""
         app.log.info("Run job: " + " ".join(args))
-        return subprocess.run(
+        proc = subprocess.Popen(
             args,
-            capture_output=True,
+            stdin=subprocess.DEVNULL if input is None else subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            env=_git_env(),
-            input=input,
+            env=_git_env(app),
             encoding="utf-8",
             errors="surrogateescape",
+            start_new_session=True,
         )
+        output = []
+        reader = threading.Thread(
+            target=lambda: output.append(proc.communicate(input)), daemon=True
+        )
+        reader.start()
+        reader.join(QUICK_WAIT)
+        cancelled = False
+        if reader.is_alive() and getattr(app, "screen", None) is not None:
+
+            def cancel():
+                nonlocal cancelled
+                cancelled = True
+                _kill_group(proc)
+
+            app.wait_for(lambda: not reader.is_alive(), on_cancel=cancel)
+        reader.join()
+        stdout, stderr = output[0]
+        result = subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
+        result.cancelled = cancelled
+        return result
 
     @classmethod
     def process_all_jobs(cls) -> bool:
@@ -225,7 +273,9 @@ class Job:
             self.cmd.split(" ") + args + tail,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            env=_git_env(),
+            stdin=subprocess.DEVNULL,
+            env=_git_env(self.app),
+            start_new_session=True,
         )
 
         stdout_thread = threading.Thread(
@@ -525,7 +575,7 @@ class GitDiffJob(Job):
                 listing = subprocess.run(
                     ["git", "ls-files", "--others", "--exclude-standard", "-z"],
                     capture_output=True,
-                    env=_git_env(),
+                    env=_git_env(self.app),
                     cwd=cwd,
                 )
                 paths = [os.fsdecode(p) for p in listing.stdout.split(b"\0") if p]
@@ -580,7 +630,7 @@ class GitDiffJob(Job):
                 args,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                env=_git_env(),
+                env=_git_env(self.app),
                 cwd=cwd,
             )
         except OSError as e:

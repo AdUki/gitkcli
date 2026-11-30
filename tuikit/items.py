@@ -206,14 +206,18 @@ class MenuItem(TextListItem):
 class UserInputListItem(Item):
     """A one-line text field with a block cursor: editing keys, word motion
     (Ctrl+Left/Right), word delete (Ctrl+Backspace), clear (Ctrl+Del), click
-    to place the cursor. Scrolls horizontally to keep the cursor visible."""
+    to place the cursor. Scrolls horizontally to keep the cursor visible.
+    `mask` (a character, e.g. "*") is drawn in place of each typed one: a
+    password field. `indent` blank columns go before the field."""
 
-    def __init__(self, color=colors.NORMAL):
+    def __init__(self, color=colors.NORMAL, mask="", indent=0):
         super().__init__()
+        self.indent = indent
         self.txt = ""
         self.offset = 0
         self.cursor_pos = 0
         self.color = color
+        self.mask = mask
 
     def clear(self):
         self.txt = ""
@@ -224,7 +228,7 @@ class UserInputListItem(Item):
         return self.txt
 
     def natural_width(self) -> int:
-        return len(self.txt) + 1  # + the cursor cell after the text
+        return self.indent + len(self.txt) + 1  # + the cursor cell after it
 
     def set_text(self, txt: str):
         self.txt = txt
@@ -292,7 +296,8 @@ class UserInputListItem(Item):
     def handle_mouse(self, event) -> bool:
         if event.is_left_press:
             # x is a column within the (possibly scrolled) field.
-            self.cursor_pos = min(self.offset + event.x, len(self.txt))
+            x = max(0, event.x - self.indent)
+            self.cursor_pos = min(self.offset + x, len(self.txt))
             return True
         return super().handle_mouse(event)
 
@@ -300,14 +305,18 @@ class UserInputListItem(Item):
         # Scroll so the cursor stays visible and nothing is written past
         # `width`: the cursor is a 1-col block between the text on its left and
         # right, so the text occupies `field` = width-1 columns.
+        if self.indent:
+            win.addstr(" " * self.indent, colors.attr(self.color))
+            width -= self.indent
         field = max(1, width - 1)
         if self.cursor_pos < self.offset:
             self.offset = self.cursor_pos
         elif self.cursor_pos - self.offset > field:
             self.offset = self.cursor_pos - field
 
-        left_txt = self.txt[self.offset : self.cursor_pos]
-        right_txt = self.txt[self.cursor_pos : self.offset + field]
+        txt = self.mask * len(self.txt) if self.mask else self.txt
+        left_txt = txt[self.offset : self.cursor_pos]
+        right_txt = txt[self.cursor_pos : self.offset + field]
         pad = max(0, width - len(left_txt) - len(right_txt) - 1)
 
         attr = colors.attr(self.color, selected, marked, matched)
