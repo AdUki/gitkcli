@@ -1,0 +1,6 @@
+# --children cannot go with the --parents graph mode adds (git: "options
+# '--parents' and '--children' cannot be used together"), so the log used to
+# fail to load. It is read as --parents: the graph loads.
+size      120x10
+launch    --graph --children
+capture   graph_loaded

@@ -1,0 +1,12 @@
+# A --grep view searched for another message: git ORs two --grep, so the
+# search used to "match" every commit of the view (all of them match the
+# view's grep) and land on one without "Polish". The search must leave the
+# view's filters out: no shown commit says "Polish".
+size      120x24
+launch    --grep=Clarify
+key       /
+key       <Tab>*2
+text      "Polish"
+key       <Enter>
+wait      stable
+capture   none_in_view

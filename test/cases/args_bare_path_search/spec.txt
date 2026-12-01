@@ -1,0 +1,12 @@
+# A path given without `--` (`gitkcli README.md`) is a path to git. A search
+# appends revisions after the view's arguments, so it used to run
+# `git log README.md <head> --grep ...` and die with "no such path"; the
+# search reported "No commit matches". Message search must land on d3d3f48.
+size      120x30
+launch    README.md
+key       /
+key       <Tab>*2
+text      "Clarify"
+key       <Enter>
+wait      stable
+capture   found

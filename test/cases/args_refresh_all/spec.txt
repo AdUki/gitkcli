@@ -1,0 +1,10 @@
+# An --all view: F5 used to load only HEAD's new commits, so a commit on
+# another branch (or a fetched one) never appeared. The refresh walks every
+# tip that moved.
+size      120x12
+launch    --all
+run       git checkout -q feature/dark-mode && git commit -q --allow-empty -m "On dark-mode" && git checkout -q master
+key       <F5>
+wait      stable
+key       g
+capture   other_branch_loaded

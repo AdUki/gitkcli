@@ -1,0 +1,7 @@
+# git log arguments that change git's OUTPUT are passed on but must not break
+# the rows: our --format goes after the user's (--oneline would win otherwise
+# and every row became unparsed text), -s silences --stat / -p, and -z
+# (NUL-terminated records) / --log-size (an extra line per commit) are dropped.
+size      120x16
+launch    --oneline --stat -p -z --log-size
+capture   rows_parsed

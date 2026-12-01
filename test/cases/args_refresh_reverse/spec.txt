@@ -1,0 +1,10 @@
+# --reverse lists the oldest first: a refresh used to prepend the new commit
+# at the TOP. It reloads instead, so the new commit is last, with the
+# uncommitted row below HEAD (newer than it).
+size      120x12
+launch    --reverse
+run       git commit -q --allow-empty -m "Newest commit" && echo z >> README.md
+key       <F5>
+wait      stable
+key       G
+capture   newest_last

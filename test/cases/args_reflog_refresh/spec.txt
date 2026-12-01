@@ -1,0 +1,9 @@
+# --reflog is a pseudo-revision `git rev-parse` cannot resolve to tips, so F5
+# reloads the view in full: the new commit appears.
+size      120x10
+launch    --reflog
+run       git commit -q --allow-empty -m "After launch"
+key       <F5>
+wait      stable
+key       g
+capture   new_commit

@@ -1,0 +1,16 @@
+# F5 loads only the new commits, but it used to run `git log old..HEAD` with
+# none of the view's arguments: a commit by someone else showed up in an
+# --author=Bob view. Bob's own new commit must show, the other one not.
+size      120x16
+run       echo y >> README.md && GIT_AUTHOR_NAME="Bob Brown" git commit -qam "Bob before launch"
+launch    --author=Bob
+run       git commit -q --allow-empty -m "Not by Bob"
+key       <F5>
+wait      stable
+key       g
+capture   other_author_hidden
+run       GIT_AUTHOR_NAME="Bob Brown" git commit -q --allow-empty -m "Bob after launch"
+key       <F5>
+wait      stable
+key       g
+capture   bob_shown

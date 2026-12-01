@@ -19,8 +19,10 @@ Commands:
   format     apply standard formatting (ruff format)
   lint       ruff check + format --check (add --fix to autofix)
   test       golden-screen test suite
+  args       every documented `git log` option through gitkcli's argument
+             handling, checked against git itself (test/test_log_args.py)
   coverage   run the suite under coverage, print a gitk/ + tuikit/ report
-  all        format, then lint, then test
+  all        format, then lint, then test, then args
 
 Extra args are forwarded to the underlying tool, e.g.:
   ./check.sh lint --fix
@@ -53,6 +55,11 @@ run_test() {
     python3 test/run.py "$@"
 }
 
+run_args() {
+    echo ">> git log arguments"
+    python3 -m pytest -q -p no:cacheprovider test/test_log_args.py "$@"
+}
+
 run_coverage() {
     echo ">> test suite (coverage)"
     python3 test/run.py --coverage "$@"
@@ -65,8 +72,9 @@ case "$cmd" in
     format)        run_format "$@" ;;
     lint)          run_lint "$@" ;;
     test)          run_test "$@" ;;
+    args)          run_args "$@" ;;
     coverage)      run_coverage "$@" ;;
-    all)           run_format; run_lint; run_test ;;
+    all)           run_format; run_lint; run_test; run_args ;;
     ""|-h|--help|help) usage ;;
     *) echo "unknown command: $cmd" >&2; echo >&2; usage >&2; exit 2 ;;
 esac

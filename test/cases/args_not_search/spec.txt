@@ -1,0 +1,11 @@
+# `--all --not origin/master`: a search used to append the loaded HEADs AFTER
+# the view's arguments, i.e. after --not, so it excluded HEAD's history and
+# could not find bca19d7 "Quick fix while stash sits around", a shown commit.
+size      120x24
+launch    --all --not origin/master
+key       /
+key       <Tab>*2
+text      "Quick fix"
+key       <Enter>
+wait      stable
+capture   found

@@ -1,0 +1,18 @@
+# A path-limited view whose HEAD does not touch the path: F5 used to refresh
+# only from a loaded HEAD, so a new commit to LICENSE never appeared. Local
+# changes outside the view's paths (README.md) are not the view's: no
+# uncommitted row until LICENSE itself changes.
+size      120x12
+run       echo z >> README.md
+launch    -- LICENSE
+capture   readme_change_not_shown
+run       echo x >> LICENSE && git commit -q -m "Touch LICENSE" LICENSE
+key       <F5>
+wait      stable
+key       g
+capture   license_commit_loaded
+run       echo y >> LICENSE
+key       <F5>
+wait      stable
+key       g
+capture   license_change_shown

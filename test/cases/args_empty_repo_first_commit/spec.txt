@@ -1,0 +1,10 @@
+# An empty repository's first commit: F5 had no loaded HEAD to refresh from,
+# so the commit never appeared.
+size      120x10
+config    default
+run       rm -rf .git && git init -q && git config user.email t@example.com && git config user.name Tester && echo "*" > .git/info/exclude
+launch
+run       git commit -q --allow-empty -m "First commit"
+key       <F5>
+wait      stable
+capture   first_commit

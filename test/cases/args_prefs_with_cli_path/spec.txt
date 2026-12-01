@@ -1,0 +1,7 @@
+# The preferences' flags used to be appended after the command line, so with
+# `gitkcli -- README.md` the flag --author="Bob Brown" became a path: an empty
+# log. Each kind of argument stays with its kind: Bob's README.md commits.
+size      120x16
+config    log_flags_quoted
+launch    -- README.md
+capture   bob_readme_commits

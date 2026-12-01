@@ -1,0 +1,8 @@
+# -n 3 is the newest three: a refresh used to add the new commit to them
+# (four rows). It reloads instead.
+size      120x10
+launch    -n 3
+run       git commit -q --allow-empty -m "Newest commit"
+key       <F5>
+wait      stable
+capture   still_three

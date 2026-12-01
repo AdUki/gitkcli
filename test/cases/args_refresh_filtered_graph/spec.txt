@@ -1,0 +1,16 @@
+# --graph with a commit filter: git gives each shown commit its real parents,
+# mostly hidden, so every commit used to open a lane of its own (a staircase).
+# The view joins each to its nearest shown ancestors (gitk.rewrite): one line.
+# F5 reloads such a view in full, with the view's filters: the commit by
+# someone else stays out, Bob's new one sits on top of "Bob before launch"
+# across it.
+size      120x16
+run       echo y >> README.md && GIT_AUTHOR_NAME="Bob Brown" git commit -qam "Bob before launch"
+launch    --graph --author=Bob
+capture   joined
+run       git commit -q --allow-empty -m "Not by Bob"
+run       GIT_AUTHOR_NAME="Bob Brown" git commit -q --allow-empty -m "Bob after launch"
+key       <F5>
+wait      stable
+key       g
+capture   only_bob

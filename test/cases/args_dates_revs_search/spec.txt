@@ -1,0 +1,12 @@
+# Separate-value options (`--since DATE`, `--exclude PATTERN`) and
+# --end-of-options are classified as git reads them; the view's date is
+# pinned to a timestamp for the search (it bounds the walk), so a [Message]
+# search finds a77abfa "Speed up hot path" in the view.
+size      120x14
+launch    --since 2024-12-20 --exclude feature/* --branches --end-of-options master
+key       /
+key       <Tab>*2
+text      "Speed up"
+key       <Enter>
+wait      stable
+capture   found
