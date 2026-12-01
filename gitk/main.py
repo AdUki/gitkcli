@@ -1,7 +1,8 @@
 """Application entry point: argv parsing, curses bootstrap, and component
 wiring.
 
-`main()` parses argv (help passthrough, --no-color, --graph), then
+`main()` takes gitkcli's own flags out of argv (help passthrough, --no-color);
+everything else is `git log` arguments, for the log view (gitk.log_args). Then
 `launch_curses()` creates the App, builds and wires every component, seeds them
 from saved config, and runs tuikit's event loop (App.main_loop) until exit.
 """
@@ -34,7 +35,7 @@ from gitk.split_layout import SPLIT_SIDE, SPLIT_STACKED
 from gitk.views import ContextMenu, GitDiffView, GitLogView, GitRefsView
 
 
-def launch_curses(stdscr, git_args: typing.List, cmd_args: typing.List):
+def launch_curses(stdscr, log_args: typing.List[str]):
 
     app = App()
     # Before anything runs git: its questions must reach the popup.
@@ -43,7 +44,7 @@ def launch_curses(stdscr, git_args: typing.List, cmd_args: typing.List):
 
     app.screen = Screen(app, stdscr)
     app.log = Log(app)
-    app.git_log = GitLogView(app, git_args, cmd_args)
+    app.git_log = GitLogView(app, log_args)
     app.git_diff = GitDiffView(app)
     app.git_refs = GitRefsView(app)
     app.split.attach(app.git_log, app.git_diff)
@@ -106,31 +107,31 @@ def not_a_repository(app) -> bool:
     return result.returncode != 0 and "not a git repository" in result.stderr
 
 
-def main():
-    args = sys.argv[1:]
+def split_app_args(args: typing.List[str]):
+    """gitkcli's own flags and the `git log` arguments in `args`. Ours are
+    only looked for before a `--`: after it, everything is a path."""
+    end = args.index("--") if "--" in args else len(args)
+    ours = [a for a in args[:end] if a in ("-h", "--help", "--no-color")]
+    log_args = [a for a in args[:end] if a not in ours] + args[end:]
+    return ours, log_args
 
-    # Check for help flags
-    if "-h" in args:
+
+def main():
+    ours, log_args = split_app_args(sys.argv[1:])
+
+    # Help is git log's: gitkcli takes its arguments.
+    if "-h" in ours:
         subprocess.run(["git", "log", "-h"])
         sys.exit(0)
-    if "--help" in args:
+    if "--help" in ours:
         subprocess.run(["git", "log", "--help"])
         sys.exit(0)
+    if "--no-color" in ours:
+        # Force the monochrome tier regardless of TERM (same effect as the
+        # NO_COLOR env var). Not a git arg, so it never reaches `git log`.
+        Screen.force_mono = True
 
-    git_args = []
-    cmd_args = []
-
-    for arg in args:
-        if arg == "--no-color":
-            # Force the monochrome tier regardless of TERM (same effect as the
-            # NO_COLOR env var). Not a git arg, so it never reaches `git log`.
-            Screen.force_mono = True
-        elif arg == "--graph":
-            git_args.append(arg)
-        else:
-            cmd_args.append(arg)
-
-    curses.wrapper(lambda stdscr: launch_curses(stdscr, git_args, cmd_args))
+    curses.wrapper(lambda stdscr: launch_curses(stdscr, log_args))
 
 
 if __name__ == "__main__":

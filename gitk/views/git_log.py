@@ -18,8 +18,10 @@ from gitk.diff_target import LOCAL_STAGED_ID, LOCAL_WORKING_ID
 from gitk.dialogs import GitSearchDialogPopup, ResetDialogPopup
 from gitk.graph import CUT, DOT, CommitGraph
 from gitk.ids import ID_GIT_LOG
-from gitk.jobs import GitLogJob, GitRefreshHeadJob, GitSearchJob, Job
+from gitk.jobs import GitLogJob, GitRefreshHeadJob, GitSearchJob, GitWalkJob, Job
 from gitk.keymap import handle_copy_key
+from gitk.log_args import LogArgs, Tips
+from gitk.rewrite import ParentRewriter
 from gitk.screen import Screen
 from gitk.segmented_items import CommitListItem, UncommittedChangesListItem
 
@@ -89,27 +91,41 @@ class GraphRows:
 
 
 class GitLogView(ListView):
-    def __init__(self, app, git_args: typing.List, cmd_args: typing.List):
+    def __init__(self, app, cli_args: typing.List[str]):
         super().__init__(app, ID_GIT_LOG, MODE_FULLSCREEN)
         self.text_selection = True
         self.commits = {}  # map: git_id --> { parents, date, author, title }
 
         self.marked_commit_id = ""
         self.head_branch = ""
-        # Every commit HEAD has pointed at while the app ran (see the head_id
-        # setter); search_args turns the loaded ones into search revisions.
-        self._seen_heads: typing.Dict[str, None] = {}  # insertion-ordered set
         self.head_id = ""
         # Whether the working tree / index currently differ; recomputed by
         # check_uncommitted_changes and consumed by _place_uncommitted_rows.
         self._has_working = False
         self._has_staged = False
+        # The `git log` arguments: the command line's, then the preferences'
+        # flags (set_pref_flags), classified (gitk.log_args) by each full load.
+        self._cli_args = list(cli_args)
+        self.pref_flags = ""
+        self.log_args = LogArgs()
+        # The arguments of the last full load, with relative dates pinned:
+        # refreshes and searches must mean the commits that load showed.
+        self._load_args = self.log_args
+        # The commits the loaded log was walked from (positive) and excluded
+        # (negative): set by a full load, extended by each refresh (only new
+        # tips are walked, from there down to the old ones) so a search can
+        # cover all the loaded commits. None when git cannot resolve the
+        # revisions; then every refresh reloads in full.
+        self._tips: typing.Optional[Tips] = None
         # --graph mode: the lanes are laid out by gitk.graph (a port of gitk's
         # arc model), which also orders the rows, so self.items is a GraphRows
         # over `graph`. None when not in graph mode. Recreated on each reload
         # (see clear); --graph may come from the command line or the prefs.
-        self._graph_mode = "--graph" in git_args
         self.graph: typing.Optional[CommitGraph] = None
+        # A --graph view with commit filters (--author, --grep ...): joins
+        # each shown commit to its nearest shown ancestors, from an unfiltered
+        # walk (job_walk) - see gitk.rewrite. None otherwise.
+        self.rewriter: typing.Optional[ParentRewriter] = None
         self.graph_dot = DOT  # from the config's git_log.graph_dot
         # The commit the cursor is on and the row it was on when last drawn:
         # rows inserted above it move it down, and the cursor (and scroll
@@ -129,69 +145,71 @@ class GitLogView(ListView):
         self.show_commit_date = True
         self.show_commit_author = True
 
-        self._cli_args = git_args + cmd_args
-        self.pref_flags = ""
-        self.job = GitLogJob(self.app, ID_GIT_LOG, list(self._cli_args))
+        self.job = GitLogJob(self.app, ID_GIT_LOG)
         self.job_refresh_head = GitRefreshHeadJob(self.app)
+        self.job_walk = GitWalkJob(self.app)
         self.job_search = GitSearchJob(self.app)
         self.reset_dialog = ResetDialogPopup(app)
 
     @property
-    def head_id(self) -> str:
-        return self._head_id
+    def _graph_mode(self) -> bool:
+        # --graph may come from the command line or the preferences' flags.
+        return self.log_args.graph
 
-    @head_id.setter
-    def head_id(self, id: str):
-        self._head_id = id
-        if id:
-            self._seen_heads[id] = None
+    def _run_git(self, args):
+        return Job.run_job(self.app, args)
+
+    def _parse_args(self, args: typing.List[str]) -> LogArgs:
+        def is_revision(arg):
+            result = self._run_git(["git", "rev-parse", "--revs-only", arg])
+            return result.returncode == 0 and bool(result.stdout.strip())
+
+        return LogArgs.parse(args, is_revision)
 
     def search_args(self, args: typing.List[str]) -> typing.List[str]:
-        """Arguments for the `git log` behind a non-[Txt] search: the view's own
-        arguments (CLI + preference flags, so e.g. an `--all` in the prefs is
-        searched too) plus `args`, the per-search options and an optional
-        `-- <pathspec>`.
+        """Arguments for the `git log` behind a non-[Txt] search: `args` (the
+        per-search options and an optional `-- <pathspec>`) over the commits
+        the view walks - its tips, the options that shape its walk and its
+        paths (unless the search names its own). Not its filters: they would
+        combine with the search's (see gitk.log_args); matches() keeps the
+        found commits that are loaded.
 
-        Without an explicit revision the view shows the commits reachable from
-        HEAD *as it was when the log loaded*, and F5 / a checkout / a reset then
-        add commits reachable from each new HEAD. A bare `git log` would only
-        search from the current HEAD, so after HEAD moved (to another branch, or
-        back with a reset) the commits still shown above or beside it could
-        never be found. So also name every HEAD the loaded commits came from as
-        an extra revision. Only the loaded ones: a HEAD outside the view (e.g.
-        the log was opened on another branch) would merely widen the search to
-        commits matches() discards anyway, and a diff search over them is slow.
-        """
-        view_opts, view_paths = _split_pathspec(
-            [a for a in self.job.args if a != "--graph"]
-        )
+        The tips are those of every load and refresh, not the revisions as
+        they are now: after HEAD or a branch moved (a checkout, a reset) the
+        commits still shown from where it was must be found too."""
         search_opts, search_paths = _split_pathspec(args)
-        heads = [h for h in self._seen_heads if h in self.commits]
-        # A search pathspec is more specific than the view's; matches() keeps
-        # the result inside the view either way.
-        paths = search_paths if search_paths is not None else view_paths
-        return (
-            view_opts
-            + heads
-            + search_opts
-            + (["--"] + paths if paths is not None else [])
+        view = self._load_args
+        tips = self._tips
+        if tips is not None and not view.has("-g", "--walk-reflogs"):
+            # (a reflog walk needs the ref names, not their commits)
+            revisions = list(tips.positive) + ["^" + n for n in tips.negative]
+        else:
+            revisions = view.revisions
+        return view.search(
+            revisions, search_opts, search_paths, graph=self.graph is not None
         )
 
-    def set_pref_flags(self, flags: str):
-        self.pref_flags = flags
+    def _update_log_args(self):
+        """Classify the command line's arguments, then the preferences'
+        flags. Again on each full load: which positional argument is a
+        revision and which a path depends on the repository (a branch may
+        have been created, the repository itself only just initialised)."""
         # Parse like a shell so quoted values survive, e.g. --author="Bob Brown"
         # or --since="2 weeks ago". Fall back to a plain split on an unbalanced
         # quote so a typo in the prefs field can't crash the reload.
         try:
-            parsed_flags = shlex.split(flags)
+            flags = shlex.split(self.pref_flags)
         except ValueError:
             self.app.log.warning(
-                f"Could not parse git log flags (unbalanced quote?): {flags}"
+                f"Could not parse git log flags (unbalanced quote?): {self.pref_flags}"
             )
-            parsed_flags = flags.split()
-        self.job.args = list(self._cli_args) + parsed_flags
-        # --graph may also arrive via the preferences "flags" field.
-        self._graph_mode = "--graph" in self.job.args
+            flags = self.pref_flags.split()
+        self.log_args = self._parse_args(self._cli_args).merged(self._parse_args(flags))
+
+    def set_pref_flags(self, flags: str):
+        """The preferences' "git log flags" (a shell-quoted string): they
+        take effect with the next full load (reload_commits)."""
+        self.pref_flags = flags
 
         repo_name = os.path.basename(
             Job.run_job(
@@ -217,21 +235,45 @@ class GitLogView(ListView):
         self.set_search_dialog(GitSearchDialogPopup(self.app))
 
     def add_commit(self, id, commit):
+        """Record a streamed commit and, in graph mode, file it into the
+        graph. False when it was already there - or, with the rewriter, is
+        not filed yet: the rewriter files it (_file_rewritten) once its
+        parents are known."""
         if id in self.commits:
             return False
         self.commits[id] = commit
-        graph = self.graph
-        if graph is not None:
-            parents = commit["parents"]
-            if "--first-parent" in self.job.args:
-                parents = parents[:1]
-            graph.add_commit(id, parents, commit["ctime"])
-            self.dirty = True
-            if graph.fake and self.head_id in parents:
-                # HEAD gained a child after its pseudo-rows were placed: that
-                # splits HEAD's arc and may move it, so re-place them.
-                self._place_uncommitted_rows()
+        if self.rewriter is not None:
+            self.rewriter.shown(id, commit["parents"])
+            return False
+        if self.graph is not None:
+            self._file_commit(id, commit["parents"])
         return True
+
+    def _file_commit(self, id, parents):
+        graph = self.graph
+        if self._load_args.first_parent:
+            parents = parents[:1]
+        graph.add_commit(id, parents, self.commits[id]["ctime"])
+        self.dirty = True
+        if graph.fake and self.head_id in parents:
+            # HEAD gained a child after its pseudo-rows were placed: that
+            # splits HEAD's arc and may move it, so re-place them.
+            self._place_uncommitted_rows()
+
+    def _file_rewritten(self, id, parents):
+        self._file_commit(id, parents)
+        self.commit_filed(id)
+
+    def _rewrite_complete(self):
+        self.job_walk.stop_job()
+        self.graph_finished()
+
+    def commit_filed(self, id):
+        """A loaded commit has its row: re-select it, or focus HEAD."""
+        self.select_if_pending(id)
+        if id == self.head_id:
+            self.focus_head_if_pending()
+            self._place_uncommitted_rows()
 
     def graph_finished(self):
         """The log finished streaming: rows near the end can be laid out for
@@ -245,7 +287,7 @@ class GitLogView(ListView):
         self._target_id = ""
         self._target_row = 0
         if self._graph_mode:
-            self.graph = CommitGraph(date_mode="--date-order" in self.job.args)
+            self.graph = CommitGraph(date_mode=self.log_args.date_order)
             self.graph.dot = self.graph_dot
             self.items = GraphRows(self, self.graph)
         else:
@@ -304,40 +346,64 @@ class GitLogView(ListView):
         self._remember_target()
 
     def refresh_head(self):
-        """Pull in commits made since the view last saw HEAD. When HEAD merely
-        moved to a commit that is already loaded (checkout, reset to an existing
-        commit) there is nothing to fetch - and in --graph mode the lane art is
-        unchanged because the commit set is unchanged - so just move the HEAD
-        marker and re-place the uncommitted pseudo-rows. In --graph mode a
-        genuinely new commit cannot be appended with correct art, so reload the
-        full log instead. Otherwise fetch just the new commits cheaply with
-        `old..HEAD`."""
-        new_head = Job.run_job(self.app, ["git", "rev-parse", "HEAD"]).stdout.strip()
-        if new_head and new_head in self.commits:
-            self.head_id = new_head
-            self.check_uncommitted_changes()
-            return
-        if self.graph is not None and self.head_id in self.commits:
-            # The graph files new commits wherever they belong, so fetch just
-            # the new ones, as below. The pseudo-rows hang off the old HEAD:
-            # take them down until the new HEAD has streamed in.
+        """Pull in the commits the view's revisions gained since the log was
+        loaded or last refreshed (a commit, a cherry-pick, a fetch moving a
+        remote branch of an --all view), like gitk's "Update".
+
+        The revisions are resolved to tips again; the new ones are walked down
+        to the old ones (`new ^old`) with all the view's options and paths, so
+        a new commit appears only when the view would show it. When no tip is
+        new (HEAD moved onto a loaded commit: a checkout, a reset) there is
+        nothing to load: just move the HEAD marker and re-place the
+        uncommitted pseudo-rows. When the view's options make that partial
+        walk wrong (-n, --reverse, --follow ... see LogArgs.incremental), or
+        git cannot resolve its revisions, the log is reloaded in full."""
+        new_head = self._run_git(["git", "rev-parse", "HEAD"]).stdout.strip()
+        old = self._tips
+        tips = self._load_args.resolve(self._run_git)
+        if (
+            old is not None
+            and tips is not None
+            and set(old.negative) <= set(tips.negative)
+        ):
+            new = [t for t in tips.positive if t not in old.positive]
+            if not new:
+                self.head_id = new_head
+                self.check_uncommitted_changes()
+                return
+            if self._load_args.incremental and self.rewriter is None:
+                self._load_new_commits(old, tips, new)
+                self.head_id = new_head
+                self.check_uncommitted_changes()
+                return
+        self.head_id = new_head
+        self.reload_commits()
+
+    def _load_new_commits(self, old: Tips, tips: Tips, new: typing.List[str]):
+        """Start the job adding the commits reachable from the `new` tips but
+        not from the old ones (or the view's exclusions)."""
+        revisions = (
+            new + ["^" + t for t in old.positive] + ["^" + t for t in tips.negative]
+        )
+        # The loaded commits are excluded from all the negatives every load
+        # and refresh named; a search may exclude only those.
+        self._tips = Tips(
+            old.positive + tuple(new),
+            tuple(n for n in old.negative if n in tips.negative),
+        )
+        args = self._load_args.load(revisions, graph=self._graph_mode)
+        if self.graph is not None:
+            # The graph files new commits wherever they belong. The pseudo-rows
+            # hang off the old HEAD: take them down until the new HEAD has
+            # streamed in.
             self._remove_fake_rows()
             self.job_refresh_head.start_job(
-                [f"{self.head_id}..HEAD"], on_finished=self._place_uncommitted_rows
+                args, on_finished=self._place_uncommitted_rows
             )
-            self.head_id = new_head
-            self.check_uncommitted_changes()
-            return
-        if self._graph_mode:
-            self.head_id = new_head
-            self.reload_commits()
-            return
-        if self.head_id:
-            # The job's in-view guard needs the OLD head, so start it before
-            # advancing head_id below.
-            self.job_refresh_head.start_job(["--reverse", f"{self.head_id}..HEAD"])
-        self.head_id = new_head
-        self.check_uncommitted_changes()
+        else:
+            # Oldest first, each prepended: they end up in git's order above
+            # the loaded ones (the view is not --reverse: that reloads).
+            self.job_refresh_head.start_job(["--reverse"] + args)
 
     def reload_commits(self):
         # Re-select the same commit once it streams back in, so a reload (prefs
@@ -346,6 +412,7 @@ class GitLogView(ListView):
         self._pending_select_id = self.get_selected_commit_id()
         # ... on the same screen line (graph mode, see select_if_pending)
         self._pending_select_line = self._selected - self._offset_y
+        self._update_log_args()
         self.clear()
         # The silent up-front phase can take a long time on a big repo
         # (--graph implies --topo-order, computed over the whole set before
@@ -354,7 +421,18 @@ class GitLogView(ListView):
         # the fallback for an empty or failed load). Also covers the start-up
         # path (launch_curses) - the initial load is the same job.
         self.app.screen.show_working("Working: loading commits ...", dim=False)
-        self.job.start_job(on_finished=self.app.screen.clear_working)
+        self.job_refresh_head.stop_job()
+        self.job_walk.stop_job()
+        self._load_args = self.log_args.pinned(self._run_git)
+        self._tips = self._load_args.resolve(self._run_git)
+        self.rewriter = None
+        if self.graph is not None and self._load_args.rewrites_parents:
+            self.rewriter = ParentRewriter(self._file_rewritten, self._rewrite_complete)
+            self.job_walk.start_job(self._load_args.walk())
+        self.job.start_job(
+            self._load_args.load(graph=self._graph_mode),
+            on_finished=self.app.screen.clear_working,
+        )
         self.check_uncommitted_changes()
 
     def set_selected(self, what: int | str | re.Pattern, visible_mode="center") -> bool:
@@ -366,14 +444,21 @@ class GitLogView(ListView):
         return ret
 
     def check_uncommitted_changes(self):
-        """Probe the working tree / index and (re)place the pseudo-rows."""
-        self._has_staged = self._diff_reports_changes(["--cached"])
-        self._has_working = (
-            self._diff_reports_changes([]) or self._has_untracked_files()
-        )
+        """Probe the working tree / index and (re)place the pseudo-rows. A
+        path-limited view only counts changes to its paths (as gitk does): a
+        log of one file shows that file's local changes, not the tree's."""
+        paths = self._probe_paths()
+        self._has_staged = self._diff_reports_changes(["--cached"] + paths)
+        self._has_working = self._diff_reports_changes(
+            paths
+        ) or self._has_untracked_files(paths)
         self._place_uncommitted_rows()
 
-    def _has_untracked_files(self) -> bool:
+    def _probe_paths(self) -> typing.List[str]:
+        paths = self.log_args.paths
+        return ["--"] + paths if paths else []
+
+    def _has_untracked_files(self, paths=()) -> bool:
         """Untracked (not ignored) files count as working-tree changes: the
         staging view lists them, ready to be added. --directory stops at an
         untracked directory instead of listing what is inside."""
@@ -386,6 +471,7 @@ class GitLogView(ListView):
                 "--exclude-standard",
                 "--directory",
                 "--no-empty-directory",
+                *paths,
             ],
         )
         return result.returncode == 0 and bool(result.stdout.strip())
@@ -415,6 +501,8 @@ class GitLogView(ListView):
             rows.append(UncommittedChangesListItem(staged=False))
         if self._has_staged:
             rows.append(UncommittedChangesListItem(staged=True))
+        if self.log_args.reverse:
+            rows.reverse()  # oldest first: HEAD, staged, working
         for n, row in enumerate(rows):
             row._view = self
             self.items.insert(insert_at + n, row)
@@ -484,7 +572,10 @@ class GitLogView(ListView):
 
     def _pseudo_insert_pos(self):
         """Where to insert the pseudo-rows: directly above the HEAD row, or at
-        the top of the real-commit list while HEAD is not (yet) in view."""
+        the top of the real-commit list while HEAD is not (yet) in view. A
+        --reverse log lists the newest last: directly below HEAD, or at the
+        end."""
+        reverse = self.log_args.reverse
         first_commit = head_index = None
         for i, it in enumerate(self.items):
             if isinstance(it, CommitListItem):
@@ -493,6 +584,8 @@ class GitLogView(ListView):
                 if it.id == self.head_id:
                     head_index = i
                     break
+        if reverse:
+            return len(self.items) if head_index is None else head_index + 1
         return head_index if head_index is not None else (first_commit or 0)
 
     def _restore_selection(self, selected_id, old_selected):

@@ -20,10 +20,17 @@ import threading
 import time
 import typing
 
-from gitk.ids import ID_GIT_DIFF, ID_GIT_REFRESH_HEAD, ID_GIT_REFS, ID_GIT_SEARCH
+from gitk.ids import (
+    ID_GIT_DIFF,
+    ID_GIT_REFRESH_HEAD,
+    ID_GIT_REFS,
+    ID_GIT_SEARCH,
+    ID_GIT_WALK,
+)
 from tuikit.items import TextListItem
 
 from gitk.items import DiffListItem, RefListItem, StatListItem
+from gitk.log_args import SEARCH_FORMAT
 from gitk.screen import Screen
 from gitk.segmented_items import CommitListItem
 
@@ -34,6 +41,7 @@ from gitk.segmented_items import CommitListItem
 # caret notation (e.g. ESC -> "^[") — so this is display hygiene (drop the
 # caret-notation clutter), not a terminal-injection guard.
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_HEX_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
 # How long one main-loop pass may spend on a job's queued rows before it goes
@@ -338,11 +346,14 @@ FREEZE_EVERY = 20000
 
 
 class GitLogJob(Job):
-    def __init__(self, app, id: str, args=[]):
+    """Streams the log view's `git log`. The view builds the whole argument
+    list (gitk.log_args: the user's arguments in the view's line format) and
+    passes it to start_job."""
+
+    def __init__(self, app, id: str):
         super().__init__(app, id)
         self._unfrozen = 0
-        self.cmd = "git log --format=%H#%P#%ct#%aI#%an#%s"
-        self.args = args
+        self.cmd = "git log"
         # One-shot: clear the "loading commits" bar once the first row streams
         # in. False here so GitRefreshHeadJob (which shows no bar and skips
         # this class's start_job) never consumes it.
@@ -352,15 +363,6 @@ class GitLogJob(Job):
         self.app.git_log.commits.clear()
         self._first_item_pending = True
         super().start_job(args, on_finished)
-
-    def command_args(self) -> typing.List[str]:
-        # In graph mode the lanes are ours (gitk.graph), so git must not draw
-        # them: plain `git log` streams at once, where --graph (implying
-        # --topo-order) first walks the whole history. --parents makes git
-        # rewrite the parents of a path-limited log onto the shown commits.
-        if self.app.git_log.graph is not None:
-            return [a for a in self.args if a != "--graph"] + ["--parents"]
-        return self.args
 
     def process_message(self, message):
         # A repo with no commits yet (fresh `git init`, unborn branch) makes
@@ -372,8 +374,16 @@ class GitLogJob(Job):
         ):
             return
         super().process_message(message)
-        if message["type"] == "finished" and self.app.git_log.graph is not None:
-            self.app.git_log.graph_finished()
+        if message["type"] == "finished":
+            if self.app.git_log.rewriter is not None:
+                # the graph is complete once the rewriter has every commit
+                self.app.git_log.rewriter.filtered_done()
+            elif self.app.git_log.graph is not None:
+                self.app.git_log.graph_finished()
+            elif self.app.git_log.log_args.reverse:
+                # HEAD streams in last, if at all: settle the pseudo-rows
+                # where they belong now that every row is there.
+                self.app.git_log._place_uncommitted_rows()
 
     def process_line(self, line) -> typing.Any:
         try:
@@ -428,33 +438,61 @@ class GitLogJob(Job):
             if self.app.git_log.add_commit(id, commit):
                 if self.app.git_log.graph is None:
                     self.app.git_log.append(CommitListItem(id))
-                self.app.git_log.select_if_pending(id)
-                if id == self.app.git_log.head_id:
-                    self.app.git_log.focus_head_if_pending()
-                    self.app.git_log._place_uncommitted_rows()
+                self.app.git_log.commit_filed(id)
 
 
 class GitRefreshHeadJob(GitLogJob):
+    """Loads the commits that became reachable since the last load or refresh
+    (GitLogView.refresh_head) into the loaded log."""
+
     def __init__(self, app):
-        super().__init__(app, ID_GIT_REFRESH_HEAD, [])
+        super().__init__(app, ID_GIT_REFRESH_HEAD)
 
     def start_job(self, args=[], on_finished=None):
-        log = self.app.git_log
-        if log.head_id not in log.commits:
-            return  # nothing to refresh onto
-        # Skip GitLogJob.start_job (which clears commits): this appends to the view.
+        # Skip GitLogJob.start_job (which clears commits): this adds to the view.
         Job.start_job(self, args, on_finished)
 
     def process_message(self, message):
         Job.process_message(self, message)
 
     def process_item(self, item):
+        if isinstance(item, str):
+            self.app.log.warning(f"Unparsed git log line: {item}")
+            return
         (id, commit) = item
         if self.app.git_log.add_commit(id, commit):
             if self.app.git_log.graph is None:
                 self.app.git_log.prepend_commit(CommitListItem(id))
             if id == self.app.git_log.head_id:
                 self.app.git_log._place_uncommitted_rows()
+
+
+class GitWalkJob(Job):
+    """The unfiltered walk behind a filtered --graph log: each commit's id
+    and parents, for GitLogView.rewriter (gitk.rewrite). Its errors are the
+    log's own (same revisions and paths), reported by the log job."""
+
+    def __init__(self, app):
+        super().__init__(app, ID_GIT_WALK)
+        self.cmd = "git log"
+
+    def process_line(self, line) -> typing.Any:
+        id, _, parents = line.partition(" ")
+        return (id, parents.split()) if _HEX_ID.match(id) else None
+
+    def process_item(self, item):
+        rewriter = self.app.git_log.rewriter
+        if rewriter is not None:
+            rewriter.walked(*item)
+
+    def process_message(self, message):
+        if message["type"] == "error":
+            self.app.log.debug(message["message"])
+            return
+        super().process_message(message)
+        rewriter = self.app.git_log.rewriter
+        if message["type"] == "finished" and rewriter is not None:
+            rewriter.walk_done()
 
 
 class GitDiffJob(Job):
@@ -811,20 +849,26 @@ class GitDiffJob(Job):
 class GitSearchJob(Job):
     def __init__(self, app):
         super().__init__(app, ID_GIT_SEARCH)
-        self.cmd = "git log --format=%H"
+        self.cmd = "git log"
         self.found_ids = set()
 
     def start_job(self, args=[], on_finished=None, scoped=True):
         """`args` are the per-search options (and an optional `-- <path>`).
-        When `scoped`, GitLogView.search_args wraps them with the revisions the
-        log view shows, so the search covers the commits on screen; an [ID]
+        When `scoped`, GitLogView.search_args wraps them with the commits the
+        log view walks, so the search covers the commits on screen; an [ID]
         search (`<id>^!`) names its one commit itself and must not be scoped -
-        its `^<parent>` exclusion would apply to the extra revisions too."""
+        its `^<parent>` exclusion would apply to the view's revisions too."""
         self.found_ids.clear()
         self.app.git_log.dirty = True
         if scoped:
             args = self.app.git_log.search_args(args)
+        else:
+            args = list(args) + SEARCH_FORMAT
         super().start_job(args, on_finished)
+
+    def process_line(self, line) -> typing.Any:
+        # Only ids count: anything else git printed is no match.
+        return line if _HEX_ID.match(line) else None
 
     def process_item(self, item):
         self.found_ids.add(item)

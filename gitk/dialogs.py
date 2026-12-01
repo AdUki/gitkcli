@@ -1096,8 +1096,6 @@ class CommitDialogPopup(Dialog):
             self.dirty = True
             return True
         self.hide()
-        log = self.app.git_log
-        had_head = bool(log.head_id) and log.head_id in log.commits
         args = ["git", "commit", "--cleanup=strip", "-F", "-"]
         if amend:
             args.append("--amend")
@@ -1106,7 +1104,8 @@ class CommitDialogPopup(Dialog):
             args,
             ok=f"{'Amended' if amend else 'Committed'}: {summary}",
             err="Commit failed",
-            refresh_head=had_head and not amend,
+            # (a first commit, or one the view's filters drop, too)
+            refresh_head=not amend,
             reload_refs=True,
             check_uncommitted=True,
             input=message + "\n",
@@ -1115,9 +1114,8 @@ class CommitDialogPopup(Dialog):
             self.amend.toggled = False
             self._loaded_message = ""
             self.set_message("")
-            if amend or not had_head:
-                # An amended commit replaces HEAD; a first commit has no log
-                # to add to: load the log afresh.
+            if amend:
+                # An amended commit replaces HEAD: load the log afresh.
                 self.app.reload_refs_commits()
             self.app.git_diff.reload_worktree()
         return True

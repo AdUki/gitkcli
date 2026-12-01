@@ -71,7 +71,27 @@ gitkcli
 # Same arguments as 'git log' are supported
 gitkcli --grep fix
 gitkcli origin/main..HEAD
+gitkcli --all --author=alice -- src/
 ```
+
+The arguments decide which commits the log shows, everywhere:
+
+- **F5** (and a commit, checkout, cherry-pick ...) loads only the new commits
+  of the view's revisions - every branch for `--all`, a fetched remote branch
+  too - with the view's filters and paths applied. Views a partial load cannot
+  reproduce (`-n`, `--skip`, `--reverse`, `--follow`, `-L`, `--cherry-pick`,
+  reflog walks ...) reload in full instead.
+- **Searches** cover the commits the view walks, without its filters: a
+  `[Message]` search in a `--grep` view finds the shown commits whose message
+  matches the search, not every one the view's own `--grep` matched.
+- Output options (`--oneline`, `--format`, `-p`, `--stat`, `-z`,
+  `--output` ...) are accepted but don't change the rows; `--graph` draws the
+  commit graph. With commit filters (`--author`, `--grep`, `-G` ...) each
+  commit's line joins its nearest shown ancestor, as git does for a path limit.
+- The uncommitted-changes rows of a path-limited view count only changes to
+  its paths.
+- gitkcli's own flags (`--no-color`, `-h`/`--help` = git log's help) are read
+  before a `--` only.
 
 ## Key Bindings
 
