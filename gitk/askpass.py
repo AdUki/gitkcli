@@ -93,6 +93,12 @@ class Question:
             pass
 
 
+def supported() -> bool:
+    """Whether this platform has Unix sockets for the helper to reach us on
+    (not Windows: there git's credential manager asks in its own window)."""
+    return hasattr(socket, "AF_UNIX") and os.name != "nt"
+
+
 class AskpassServer:
     """The app's end: a listening socket plus the helper script, in a private
     temporary directory. `env()` is what git commands must run with; `poll()`

@@ -96,6 +96,16 @@ def _git_env(app=None):
 def _kill_group(proc):
     """Stop `proc` and what it started (git push runs git-remote-https or ssh,
     which may run the askpass helper): it leads its own process group."""
+    if not hasattr(os, "killpg"):  # Windows: no process groups
+        try:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            proc.kill()
+        return
     try:
         os.killpg(proc.pid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):

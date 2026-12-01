@@ -16,7 +16,7 @@ import typing
 from tuikit.dialogs import ConfirmDialog, ErrorDialog
 
 from gitk.app import App
-from gitk.askpass import AskpassServer
+from gitk import askpass
 from gitk.config import load_config
 from gitk.dialogs import (
     AskpassDialogPopup,
@@ -39,8 +39,9 @@ def launch_curses(stdscr, log_args: typing.List[str]):
 
     app = App()
     # Before anything runs git: its questions must reach the popup.
-    app.askpass = AskpassServer()
-    atexit.register(app.askpass.close)  # also on a crash
+    if askpass.supported():
+        app.askpass = askpass.AskpassServer()
+        atexit.register(app.askpass.close)  # also on a crash
 
     app.screen = Screen(app, stdscr)
     app.log = Log(app)
