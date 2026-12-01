@@ -18,10 +18,10 @@ redraw on the next frame; `header_dirty` only the header row.
 from __future__ import annotations
 
 import curses
-import curses.panel
 import typing
 
 from tuikit import colors
+from tuikit import panel as panels
 from tuikit import mouse as M
 
 # The view_mode values: a borderless view filling the whole screen, or a boxed,
@@ -80,7 +80,7 @@ class View:
         self.win = curses.newwin(height, width, y, x)
         # The panel library composites overlapping windows (occlusion,
         # uncovered regions); views only mark content dirty. Hidden until show().
-        self.panel = curses.panel.new_panel(self.win)
+        self.panel = panels.new_panel(self.win)
         self.panel.hide()
 
         self.app.screen.add_view(id, self)

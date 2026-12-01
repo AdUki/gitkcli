@@ -18,13 +18,13 @@ from __future__ import annotations
 
 import atexit
 import curses
-import curses.panel
 import subprocess
 import sys
 import typing
 
 from tuikit import colors
 from tuikit import mouse as M
+from tuikit import panel as panels
 from tuikit.status_bar import StatusBar
 from tuikit.view import MODE_FULLSCREEN, MODE_WINDOW
 
@@ -264,8 +264,10 @@ class Screen:
             view.redraw(force)
         if self.status_bar:
             self.status_bar.draw(self.stdscr)
+        if panels.EMULATED:
+            self.stdscr.touchwin()
         self.stdscr.noutrefresh()
-        curses.panel.update_panels()
+        panels.update_panels()
         curses.doupdate()
 
     def resize(self):
