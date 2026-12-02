@@ -11,6 +11,11 @@ direction. `MouseTracker.enable()` turns on click reporting in SGR encoding
 (also the classic X10 `ESC [ M Cb Cx Cy`, which terminals without SGR - and the
 golden tests - send) into a `MouseReport`.
 
+Windows consoles send no such reports: PDCurses reads mouse input from the
+console itself, so there (`NATIVE`) reporting is switched on with
+curses.mousemask() and `native_reports()` turns what curses.getmouse() returns
+into the same `MouseReport`s.
+
 Event flow
 ----------
 `MouseTracker.decode()` turns one report into zero or more `MouseEvent`s
@@ -36,7 +41,9 @@ once no owner needs it.
 
 from __future__ import annotations
 
+import curses
 import dataclasses
+import sys
 import time
 import typing
 
@@ -86,8 +93,110 @@ _SGR = "\033[?1006h"
 _OFF = "\033[?1003l\033[?1002l\033[?1000l\033[?1006l"
 
 
+# Whether mouse input comes through curses.getmouse() (see the module doc).
+NATIVE = sys.platform == "win32"
+
+
 def _send(seq: str):
     print(seq, end="", flush=True)
+
+
+def _native_mask(motion: bool):
+    """Turn on PDCurses' mouse events: a press is reported at once, not held
+    back to see whether a release makes it a click (MouseTracker times double
+    clicks itself), plus motion while asked for."""
+    curses.mouseinterval(0)
+    mask = curses.ALL_MOUSE_EVENTS
+    if motion:
+        mask |= curses.REPORT_MOUSE_POSITION
+    curses.mousemask(mask)
+
+
+# (Cb button, its PRESSED, RELEASED and synthesized-click bits) for getmouse()'s
+# bstate. A click PDCurses synthesized anyway stands for a press + release.
+_NATIVE_BUTTONS = (
+    (
+        0,
+        curses.BUTTON1_PRESSED,
+        curses.BUTTON1_RELEASED,
+        curses.BUTTON1_CLICKED
+        | curses.BUTTON1_DOUBLE_CLICKED
+        | curses.BUTTON1_TRIPLE_CLICKED,
+    ),
+    (
+        2,
+        curses.BUTTON3_PRESSED,
+        curses.BUTTON3_RELEASED,
+        curses.BUTTON3_CLICKED
+        | curses.BUTTON3_DOUBLE_CLICKED
+        | curses.BUTTON3_TRIPLE_CLICKED,
+    ),
+)
+_NATIVE_MODIFIERS = curses.BUTTON_SHIFT | curses.BUTTON_CTRL | curses.BUTTON_ALT
+
+
+def _button_down(cb: int) -> bool:
+    """Whether the left (cb 0) or right (cb 2) button is held right now.
+    GetAsyncKeyState reads the physical buttons, so swapped buttons swap."""
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    left = cb == 0
+    if user32.GetSystemMetrics(23):  # SM_SWAPBUTTON
+        left = not left
+    return bool(user32.GetAsyncKeyState(0x01 if left else 0x02) & 0x8000)
+
+
+class NativeMouse:
+    """Mouse reports from curses.getmouse() (Windows, see the module doc).
+
+    PDCurses drops the release of a press that did not move (in the console,
+    a click without a drag), so while a button is held `lost_release()`
+    checks the real button and reports the release it missed."""
+
+    def __init__(self, button_down=_button_down):
+        self._button_down = button_down
+        self._held: typing.Set[int] = set()  # cbs pressed, not yet released
+        self._x = 0
+        self._y = 0
+
+    def reports(self) -> typing.List["MouseReport"]:
+        """The pending curses.getmouse() event as reports, oldest first."""
+        try:
+            _, x, y, _, bstate = curses.getmouse()
+        except curses.error:
+            return []
+        self._x, self._y = x, y
+        reports = []
+        for cb, pressed, released, clicked in _NATIVE_BUTTONS:
+            if bstate & (pressed | clicked):
+                reports.append(MouseReport(cb, x, y))
+            if bstate & (released | clicked):
+                reports.append(MouseReport(cb, x, y, release=True))
+        if bstate & curses.BUTTON4_PRESSED:
+            reports.append(MouseReport(CB_WHEEL, x, y))
+        if bstate & curses.BUTTON5_PRESSED:
+            reports.append(MouseReport(CB_WHEEL | 1, x, y))
+        # A move: PDCurses reports one with a button held as no bits at all.
+        if not reports and (
+            bstate & curses.REPORT_MOUSE_POSITION or not bstate & ~_NATIVE_MODIFIERS
+        ):
+            reports.append(MouseReport(CB_MOTION, x, y))
+        for report in reports:
+            if report.cb in (0, 2):
+                if report.release:
+                    self._held.discard(report.cb)
+                else:
+                    self._held.add(report.cb)
+        return reports
+
+    def lost_release(self) -> typing.Optional["MouseReport"]:
+        """The release of a held button PDCurses never reported, if any."""
+        for cb in sorted(self._held):
+            if not self._button_down(cb):
+                self._held.discard(cb)
+                return MouseReport(cb, self._x, self._y, release=True)
+        return None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -188,24 +297,36 @@ class MouseTracker:
     def enable(self):
         """Ask the terminal for mouse reports (again, e.g. after a shell-out),
         restoring motion reporting if something still captures it."""
+        if NATIVE:
+            _native_mask(bool(self._capture))
+            return
         _send(_SGR + (_MOTION if self._capture else _CLICKS))
 
     def disable(self):
         """Stop all mouse reporting (before handing the terminal back)."""
+        if NATIVE:
+            curses.mousemask(0)
+            return
         _send(_OFF)
 
     # -- motion capture -------------------------------------------------------
 
     def capture(self, owner=None):
         if not self._capture:
-            _send(_MOTION)  # start motion reports
+            if NATIVE:
+                _native_mask(True)
+            else:
+                _send(_MOTION)  # start motion reports
         self._capture.add(owner)
 
     def release(self, owner=None):
         if owner in self._capture:
             self._capture.remove(owner)
             if not self._capture:
-                _send(_CLICKS)  # back to clicks only
+                if NATIVE:
+                    _native_mask(False)
+                else:
+                    _send(_CLICKS)  # back to clicks only
 
     def is_capturing(self, owner) -> bool:
         return owner in self._capture

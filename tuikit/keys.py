@@ -12,6 +12,7 @@ import curses
 import dataclasses
 import typing
 
+from tuikit import mouse
 from tuikit.mouse import MouseReport
 
 # Synthetic key codes (negative, so they never collide with real curses codes)
@@ -99,6 +100,10 @@ class KeyReader:
     def __init__(self, log=None):
         self.log = log  # anything with .debug(str); optional
         self._kmous = None  # terminfo's mouse prefix, looked up on first use
+        # Windows: mouse input through curses.getmouse(), and the reports of
+        # one event not handed out yet (a click is a press and a release).
+        self._native = mouse.NativeMouse() if mouse.NATIVE else None
+        self._pending: typing.List[MouseReport] = []
 
     def _debug(self, txt):
         if self.log is not None:
@@ -107,9 +112,23 @@ class KeyReader:
     def read(self, stdscr) -> typing.Optional[KeyEvent]:
         """The next key, or None when nothing usable was read (a timeout or an
         unrecognized escape sequence)."""
+        if self._pending:
+            return KeyEvent(curses.KEY_MOUSE, (), self._pending.pop(0))
         key = stdscr.getch()
         if key < 0:
+            if self._native is not None:
+                # Input is drained: a button no longer held was released.
+                lost = self._native.lost_release()
+                if lost is not None:
+                    return KeyEvent(curses.KEY_MOUSE, (), lost)
             return None
+
+        if key == curses.KEY_MOUSE and self._native is not None:
+            self._pending = self._native.reports()
+            self._debug(f"Native mouse: {self._pending}")
+            if not self._pending:
+                return None
+            return KeyEvent(curses.KEY_MOUSE, (), self._pending.pop(0))
 
         if key == curses.KEY_MOUSE:
             # curses matched terminfo's kmous prefix (ESC [ M or ESC [ <) and
