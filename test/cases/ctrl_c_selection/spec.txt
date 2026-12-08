@@ -1,0 +1,15 @@
+# Ctrl+C with a text selection copies it and drops the selection (the title
+# bar's [SELECT] flag goes away) instead of quitting; with none it quits.
+size      120x40
+config    default
+launch
+wait      stable
+key       <Down>*3
+key       <S-Up>*2
+wait      stable
+capture   selecting
+key       C-c
+wait      stable
+capture   copied
+key       C-c
+expect-exit

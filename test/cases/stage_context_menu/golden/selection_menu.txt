@@ -1,4 +1,4 @@
-[0;38;2;138;138;138;49m─ Uncommitted changes (working directory) [11/13] ───────── Context: 3 [+] [-] [Stage] [Discard] [Commit] [<-] [->] [0;31;49m[X][0;38;2;138;138;138;49m─[0m
+[0;38;2;138;138;138;49m─ Uncommitted changes (working directory) [11/13] [SELECT] Context: 3 [+] [-] [Stage] [Discard] [Commit] [<-] [->] [0;31;49m[X][0;38;2;138;138;138;49m──[0m
 [0;36;49m README.md | 2 ++[0m
 [0;36;49m 1 file changed, 2 insertions(+)[0m
 
