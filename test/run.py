@@ -368,7 +368,7 @@ def main():
               resize WxH | capture NAME | expect-exit
             keys: bare chars, <Up>/<Down>/<Enter>/<Esc>/<F1>..<F12>/<S-F5>/<S-Up>, C-w/C-Left;
                   repeat a token with *N (e.g. <Down>*5)
-            mouse: VERB is click|dblclick|rclick or wheelup|wheeldown|wheelleft|
+            mouse: VERB is click|ctrlclick|shiftclick|dblclick|rclick or wheelup|wheeldown|wheelleft|
                    wheelright (one notch); COL ROW are 1-based screen coords;
                    `mouse drag COL ROW COL2 ROW2` presses, moves once, releases
 

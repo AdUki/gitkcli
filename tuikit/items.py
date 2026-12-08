@@ -42,7 +42,10 @@ class Item:
         return len(self.get_text())
 
     def copy_text_to_clipboard(self):
-        self.get_app().copy_to_clipboard(self.get_text())
+        # A list view may leave part of the row out (the log's graph).
+        view = self._view
+        text = view.line_text(self) if hasattr(view, "line_text") else self.get_text()
+        self.get_app().copy_to_clipboard(text)
 
     def set_text(self, txt: str):
         pass

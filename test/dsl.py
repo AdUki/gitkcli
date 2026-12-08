@@ -9,7 +9,7 @@ A spec is a sequence of directives, one per line:
     key       <F2>          # send key tokens
     key       <Down>*3 j    # *N repeats a token; bare chars are literal
     text      "fix"         # type a literal string (e.g. into search)
-    mouse     click 20 9    # click|dblclick|rclick|wheel<dir> at COL ROW (1-based)
+    mouse     click 20 9    # click|ctrlclick|shiftclick|dblclick|rclick|wheel<dir> at COL ROW (1-based)
     mouse     drag 5 9 30 12  # left-drag from COL ROW to COL2 ROW2
     wait      stable        # settle, or `wait 2.5` for a fixed pause
     resize    100x30        # change pty size mid-test
@@ -180,7 +180,7 @@ def _parse_drag(parts, lineno: int) -> "Directive":
 
 
 def _parse_mouse(rest: str, lineno: int) -> "Directive":
-    """`mouse <click|dblclick|rclick|wheelup|wheeldown|wheelleft|wheelright>
+    """`mouse <click|ctrlclick|shiftclick|dblclick|rclick|wheelup|wheeldown|wheelleft|wheelright>
     COL ROW` -> X10 mouse byte events.
 
     COL/ROW are 1-based screen coordinates (ROW == golden line number). Encoded
@@ -203,6 +203,10 @@ def _parse_mouse(rest: str, lineno: int) -> "Directive":
     verb = verb.lower()
     if verb == "click":
         seq = [ev(0), ev(3)]
+    elif verb == "shiftclick":
+        seq = [ev(4), ev(4 | 3)]  # the shift flag (4) on press and release
+    elif verb == "ctrlclick":
+        seq = [ev(16), ev(16 | 3)]  # the ctrl flag (16) on press and release
     elif verb == "rclick":
         seq = [ev(2)]
     elif verb == "dblclick":

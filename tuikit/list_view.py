@@ -7,8 +7,14 @@ select, wheel to scroll; the row under the cursor gets the event in its own
 coordinates (x = text column, y = row index).
 
 Text selection (views that set `text_selection`): a left drag selects text
-character-wise, Shift+Up/Down select whole lines from the cursor; Esc or
-plain cursor movement drops it. `selected_text()` / `selected_rows()` read it.
+character-wise (whole lines when `line_selection` is set), Shift+Up/Down
+select whole lines from the cursor, Ctrl+click (or Shift+click, where the
+terminal reports it) extends the selection (or starts one at the cursor) to
+the clicked cell - also after scrolling; Esc or
+plain cursor movement drops it. `selected_text()` / `selected_rows()` read it;
+a whole-line selection covers each row from its `line_start_col()` (a view
+can leave a leading decoration, like a graph, out of it), as do the line
+copies (`line_text()`).
 """
 
 from __future__ import annotations
@@ -72,9 +78,10 @@ class ListView(View):
         self._search_task = None  # the pending search(), an app Task
         # Text selection, when `text_selection` is on: the fixed end (anchor)
         # and the moving end (head), each (row, text column); `_sel_lines`
-        # selects whole lines (keyboard), `_sel_drag` is a mouse drag in
-        # progress.
+        # selects whole lines (keyboard, or any selection in a
+        # `line_selection` view), `_sel_drag` is a mouse drag in progress.
         self.text_selection = False
+        self.line_selection = False
         self._sel_anchor = None
         self._sel_head = None
         self._sel_lines = False
@@ -331,35 +338,52 @@ class ListView(View):
         (r1, c1), (r2, c2) = bounds
         lines = []
         for row in range(r1, min(r2, len(self.items) - 1) + 1):
+            if self._sel_lines:
+                lines.append(self.line_text(self.items[row]))
+                continue
             text = self.items[row].get_text()
             start = c1 if row == r1 else 0
             end = c2 if row == r2 else None
             lines.append(text[start:end])
         return "\n".join(lines)
 
+    def line_start_col(self, item) -> int:
+        """The text column a whole-line selection (or copy) of `item`'s row
+        starts at."""
+        return 0
+
+    def line_text(self, item) -> str:
+        """`item`'s row as a whole line is copied."""
+        return item.get_text()[self.line_start_col(item) :]
+
     def _extend_line_selection(self, step: int):
         """Shift+Up/Down: grow or shrink a whole-line selection by moving the
         cursor one row."""
-        if not (self.has_selection() and self._sel_lines):
+        if self.has_selection() and self._sel_lines:
+            base = self._sel_head[0]  # the moving end, even after a drag
+        else:
             self._sel_anchor = (self._selected, 0)
             self._sel_lines = True
-        self.set_selected(
-            self._selected + step, visible_mode="top" if step < 0 else "bottom"
-        )
+            base = self._selected
+        self.set_selected(base + step, visible_mode="top" if step < 0 else "bottom")
         self._sel_head = (self._selected, 0)
         self.dirty = True
 
     def _drag_selection(self, event) -> bool:
         """A left press starts a selection, moves while held extend it (to
         any row: past the top or bottom edge the list scrolls), the release
-        ends the drag."""
+        ends the drag. A Ctrl/Shift+press extends the selection instead."""
         view_x = event.x - self.x
         view_y = event.y - self.y
         if event.is_left_press:
             index = self._offset_y + view_y
             if 0 <= view_y < self.height and 0 <= index < len(self.items):
+                col = max(0, view_x + self._offset_x)
+                if event.ctrl or event.shift:
+                    self._extend_selection_to(index, col)
+                    return True
                 self.clear_selection()
-                self._sel_anchor = (index, max(0, view_x + self._offset_x))
+                self._sel_anchor = (index, col)
                 self._sel_drag = True
             return False  # the click itself goes on as usual
         if not self._sel_drag or not self.items:
@@ -377,8 +401,25 @@ class ListView(View):
             view_y = self.height - 1
         index = max(0, min(self._offset_y + view_y, len(self.items) - 1))
         self._sel_head = (index, max(0, view_x + self._offset_x))
+        if self.line_selection and self._sel_head != self._sel_anchor:
+            self._sel_lines = True
         self.dirty = True
         return True
+
+    def _extend_selection_to(self, index: int, col: int):
+        """Ctrl/Shift+click on (row `index`, text column `col`): move the
+        selection's head there, keeping its anchor - the anchor of the last
+        selection or click, else the cursor's row - and the cursor follows.
+        The button stays down as a drag, so a move can still adjust it."""
+        if self._sel_anchor is None:
+            self._sel_anchor = (self._selected, 0)
+        if self.line_selection:
+            self._sel_lines = True
+        self._sel_head = (index, col)
+        self._sel_drag = True
+        if self.items[index].is_selectable:
+            self.set_selected(index)
+        self.dirty = True
 
     def _draw_selection(self, i: int, idx: int, width: int, bounds):
         """Repaint the selected cells of screen row `i` (item `idx`) in the
@@ -389,6 +430,7 @@ class ListView(View):
         text_len = len(self.items[idx].get_text())
         start = c1 if idx == r1 else 0
         if self._sel_lines:
+            start = self.line_start_col(self.items[idx])
             end = self._offset_x + width  # a whole-line band
         elif idx == r2:
             end = c2
@@ -405,7 +447,7 @@ class ListView(View):
     # -- clipboard ------------------------------------------------------------
 
     def copy_text_to_clipboard(self):
-        text = "\n".join(item.get_text() for item in self.items)
+        text = "\n".join(self.line_text(item) for item in self.items)
         if text:
             self.app.copy_to_clipboard(text)
 
@@ -421,7 +463,7 @@ class ListView(View):
         """Copy the rows between the selection and `to_item`, inclusive."""
         lo, hi = sorted((self._selected, self.items.index(to_item)))
         self.app.copy_to_clipboard(
-            "\n".join(item.get_text() for item in self.items[lo : hi + 1])
+            "\n".join(self.line_text(item) for item in self.items[lo : hi + 1])
         )
 
     # -- search ---------------------------------------------------------------

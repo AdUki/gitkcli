@@ -79,7 +79,9 @@ DOUBLE_CLICK_SECONDS = 0.3
 # marks a move, WHEEL selects buttons 4-7 (64 up, 65 down, 66 left, 67 right)
 # and EXTRA buttons 8-11.
 CB_BUTTON = 3
-CB_MODIFIERS = 4 | 8 | 16
+CB_SHIFT = 4
+CB_CTRL = 16
+CB_MODIFIERS = CB_SHIFT | 8 | CB_CTRL
 CB_MOTION = 32
 CB_WHEEL = 64
 CB_EXTRA = 128
@@ -167,10 +169,13 @@ class NativeMouse:
         except curses.error:
             return []
         self._x, self._y = x, y
+        shift = CB_SHIFT if bstate & curses.BUTTON_SHIFT else 0
+        if bstate & curses.BUTTON_CTRL:
+            shift |= CB_CTRL
         reports = []
         for cb, pressed, released, clicked in _NATIVE_BUTTONS:
             if bstate & (pressed | clicked):
-                reports.append(MouseReport(cb, x, y))
+                reports.append(MouseReport(cb | shift, x, y))
             if bstate & (released | clicked):
                 reports.append(MouseReport(cb, x, y, release=True))
         if bstate & curses.BUTTON4_PRESSED:
@@ -183,11 +188,12 @@ class NativeMouse:
         ):
             reports.append(MouseReport(CB_MOTION, x, y))
         for report in reports:
-            if report.cb in (0, 2):
+            cb = report.cb & ~(CB_SHIFT | CB_CTRL)
+            if cb in (0, 2):
                 if report.release:
-                    self._held.discard(report.cb)
+                    self._held.discard(cb)
                 else:
-                    self._held.add(report.cb)
+                    self._held.add(cb)
         return reports
 
     def lost_release(self) -> typing.Optional["MouseReport"]:
@@ -231,7 +237,9 @@ class MouseReport:
 class MouseEvent:
     """One mouse event. `x`/`y` are relative to the handler receiving it;
     `screen_x`/`screen_y` are absolute; `rel_x`/`rel_y` the motion since the
-    previous report (used to drag windows)."""
+    previous report (used to drag windows); `shift` / `ctrl` whether Shift
+    / Ctrl was held (most terminals keep Shift+click for their own selection
+    and never report it; Ctrl+click usually comes through)."""
 
     type: str
     screen_x: int
@@ -240,6 +248,8 @@ class MouseEvent:
     y: int = 0
     rel_x: int = 0
     rel_y: int = 0
+    shift: bool = False
+    ctrl: bool = False
 
     @property
     def is_press(self) -> bool:
@@ -384,10 +394,16 @@ class MouseTracker:
             events.append(CANCEL)
         events.append(type)
 
-        return [MouseEvent(t, screen_x, screen_y, 0, 0, rel_x, rel_y) for t in events]
+        shift = bool(report.cb & CB_SHIFT)
+        ctrl = bool(report.cb & CB_CTRL)
+        return [
+            MouseEvent(t, screen_x, screen_y, 0, 0, rel_x, rel_y, shift, ctrl)
+            for t in events
+        ]
 
     def _decode_type(self, report: MouseReport) -> str:
-        # Modifier keys are ignored: shift-click is a click.
+        # Modifier keys don't change the type: shift-click is a click (with
+        # MouseEvent.shift set; likewise ctrl).
         cb = report.cb & ~CB_MODIFIERS
         if cb & CB_EXTRA:
             return ""  # buttons 8-11

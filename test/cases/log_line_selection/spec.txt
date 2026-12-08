@@ -1,0 +1,25 @@
+# The log's mouse selection is whole lines without the graph art: a drag over
+# two commit rows bands them from the commit id on (the copied text). Then the
+# wheel scrolls and a Ctrl+click further down extends the same selection to
+# that row (the anchor stays, the cursor follows); a Shift+click (terminals
+# that report it) above the anchor flips it. A plain click drops it.
+size      120x40
+config    default
+launch    --graph
+wait      stable
+mouse     drag 20 3 40 4
+wait      stable
+capture   dragged
+mouse     wheeldown 20 10
+wait      stable
+mouse     ctrlclick 30 6
+wait      stable
+capture   extended
+mouse     wheelup 20 10
+wait      stable
+mouse     shiftclick 30 2
+wait      stable
+capture   flipped
+mouse     click 30 8
+wait      stable
+capture   click_clears
