@@ -249,6 +249,16 @@ def button_row(*buttons):
     return ButtonRowItem([FillerSegment(), *buttons, FillerSegment()])
 
 
+class FlagSegment(TextSegment):
+    """Text on a solid background (black on yellow), for a mode flag on a
+    title bar that must catch the eye."""
+
+    def draw(self, win, offset, width, selected, matched, marked) -> int:
+        return self._draw_text(
+            win, offset, width, colors.bar_attr(colors.FLAG) | curses.A_BOLD
+        )
+
+
 class WindowTopBarItem(SegmentedListItem):
     """A main view's title bar, drawn as a rule line with the title and buttons
     inset: ``─ Title [3/120] ────── [buttons] [X]─``. Borderless views show it
@@ -268,6 +278,8 @@ class WindowTopBarItem(SegmentedListItem):
         self._title_color = title_color
         self._leading = TextSegment("─", self.LINE_ACTIVE)
         self._close_segment = ButtonSegment("[X]", self._close, self.TEXT_ACTIVE)
+        self._flag_segment = FlagSegment("")
+        self._flag_segment._item = self
         segments = [self._leading, self.title_segment, FillerSegment()]
         segments.extend(additional_segments)
         segments.append(self._close_segment)
@@ -284,9 +296,21 @@ class WindowTopBarItem(SegmentedListItem):
 
     def set_counter(self, current: int, total: int, flag: str = ""):
         """Show `[current/total]` after the title, then `flag` (a mode
-        marker such as ``[SELECT]``) if given."""
-        text = f"{self._base_title} [{current}/{total}]"
-        self.title_segment.set_text(f"{text} {flag}" if flag else text)
+        marker such as ``SELECT``) if given, on a solid background."""
+        self.title_segment.set_text(f"{self._base_title} [{current}/{total}]")
+        self.set_flag(flag)
+
+    def set_flag(self, flag: str):
+        """Show `flag` right after the title on a solid background, or no
+        flag when it is empty."""
+        shown = self._flag_segment in self.segments
+        self._flag_segment.set_text(f" {flag} ")
+        if flag and not shown:
+            self.segments.insert(
+                self.segments.index(self.title_segment) + 1, self._flag_segment
+            )
+        elif not flag and shown:
+            self.segments.remove(self._flag_segment)
 
     def get_fill_txt(self, width):
         # Reserve one trailing column so the rule always ends "…[X]─".
@@ -307,6 +331,8 @@ class WindowTopBarItem(SegmentedListItem):
                 seg.color = self._title_color
             elif seg is self._close_segment:
                 seg.color = self.CLOSE_COLOR
+            elif seg is self._flag_segment:
+                pass  # its own solid colour, active or not
             else:
                 seg.color = text_color
         super().draw_line(win, offset, width, False, matched, marked)

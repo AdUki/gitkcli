@@ -47,6 +47,7 @@ SELECTION_BG = 24
 BAR_FLASH = 40  # success flash: black on green
 BAR_LABEL = 41  # function-key bar label cells: black on cyan
 BAR_WORK = 42  # in-progress bar: white on blue
+FLAG = 43  # a mode flag on a title bar ([SELECT]): black on yellow
 
 # -- state ----------------------------------------------------------------------
 depth = 256  # active tier: 0, 8 or 256
@@ -151,6 +152,7 @@ def init(force_mono: bool = False) -> None:
     if depth:  # monochrome uses reverse video for the bars instead
         curses.init_pair(BAR_LABEL, curses.COLOR_BLACK, curses.COLOR_CYAN)
         curses.init_pair(BAR_FLASH, curses.COLOR_BLACK, curses.COLOR_GREEN)
+        curses.init_pair(FLAG, curses.COLOR_BLACK, curses.COLOR_YELLOW)
         curses.init_pair(
             BAR_WORK,
             curses.COLOR_WHITE,
