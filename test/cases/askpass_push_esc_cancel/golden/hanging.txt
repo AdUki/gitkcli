@@ -37,4 +37,4 @@
 [0;31;49morigin/release/0.9[0m
 [0;31;49morigin/review/pr-1234[0m
 [0;31;49morigin/wip/experiment-redis[0m
-[0;1;37;48;2;0;0;215mWorking: git push blocked ahead/experimental ... (Esc to cancel)                                                       [0m
+[0;1;37;48;2;0;0;215mWorking: git push blocked refs/heads/ahead/experimental ... (Esc to cancel)                                            [0m

@@ -1,7 +1,8 @@
 # "Remove this remote branch" from the Refs context menu. A fake remote-tracking
 # ref (created locally, not present on the real remote) is targeted: the
-# `git push --delete origin ...` fails because the ref doesn't exist on origin, so
-# the app surfaces the error and the shared bare remote is untouched. Find the ref
+# fully qualified `git push --delete origin refs/heads/...` only warns that the
+# remote ref doesn't exist, so the stale tracking ref is cleaned up locally and
+# the shared bare remote is untouched. Find the ref
 # via refs search, F7, End selects "Remove this remote branch",
 # which asks for confirmation first (y deletes).
 size      120x40
