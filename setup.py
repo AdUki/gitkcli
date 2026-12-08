@@ -33,8 +33,8 @@ setup(
     install_requires=[
         'windows-curses; sys_platform == "win32"',
     ],
-    # pyperclip is optional: the clipboard helper imports it lazily and degrades
-    # to a warning when absent. Offer it as an extra: pip install gitkcli[clipboard]
+    # pyperclip is optional: the clipboard helper runs the system's clipboard
+    # tool (wl-copy, xclip, xsel, pbcopy) and falls back to pyperclip. Offer it as an extra: pip install gitkcli[clipboard]
     extras_require={
         "clipboard": ["pyperclip"],
     },

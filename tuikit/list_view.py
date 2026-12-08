@@ -452,12 +452,12 @@ class ListView(View):
             self.app.copy_to_clipboard(text)
 
     def copy_selection_to_clipboard(self) -> bool:
-        """Copy the selected text; False when nothing is selected."""
+        """Copy the selected text; False when nothing is selected (or the
+        copy failed)."""
         text = self.selected_text()
         if not text:
             return False
-        self.app.copy_to_clipboard(text)
-        return True
+        return self.app.copy_to_clipboard(text)
 
     def copy_text_range_to_clipboard(self, to_item):
         """Copy the rows between the selection and `to_item`, inclusive."""

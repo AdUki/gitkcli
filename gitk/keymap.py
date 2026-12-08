@@ -240,7 +240,9 @@ def handle_copy_key(view, key: int) -> bool:
     action = view.app.keymap.action_for("copy", key)
     if action == "copy.line":
         # The selected text, if any; else the cursor's line.
-        if not view.copy_selection_to_clipboard():
+        if view.has_selection():
+            view.copy_selection_to_clipboard()
+        else:
             item = view.get_selected()
             if item is not None:
                 item.copy_text_to_clipboard()

@@ -243,7 +243,7 @@ Right-click on items for context-sensitive operations:
 
 - Python 3.7+
 - A terminal with curses support
-- `pyperclip` (optional, for clipboard operations — `pip install gitkcli[clipboard]`)
+- For clipboard operations: `wl-copy` (wl-clipboard) on Wayland, `xclip` or `xsel` on X11, `pbcopy` on macOS; elsewhere (e.g. Windows) `pyperclip` (`pip install gitkcli[clipboard]`)
 
 ## Configuration
 

@@ -40,6 +40,7 @@ import time
 import traceback
 import typing
 
+from tuikit import clipboard
 from tuikit import keys as K
 from tuikit.keys import KeyReader
 from tuikit.mouse import MouseTracker
@@ -139,9 +140,9 @@ class App:
         has_selection = getattr(view, "has_selection", None)
         if has_selection is None or not has_selection():
             return False
-        view.copy_selection_to_clipboard()
+        if view.copy_selection_to_clipboard():
+            self.screen.show_flash("Selection copied to clipboard")
         view.clear_selection()
-        self.screen.show_flash("Selection copied to clipboard")
         return True
 
     def show_context_menu(self, item, view=None) -> bool:
@@ -149,17 +150,14 @@ class App:
         was shown."""
         return False
 
-    def copy_to_clipboard(self, text: str):
-        try:
-            import pyperclip
-
-            pyperclip.copy(text)
-        except ImportError:
-            self.log.warning(
-                "pyperclip module not found. Install with: pip install pyperclip"
-            )
-        except Exception as e:
-            self.log.error(f"Error copying to clipboard: {str(e)}")
+    def copy_to_clipboard(self, text: str) -> bool:
+        """Put `text` on the system clipboard; False (and an error logged)
+        if it could not."""
+        error = clipboard.copy(text)
+        if error is None:
+            return True
+        self.log.error(f"Error copying to clipboard: {error}")
+        return False
 
     def quit(self):
         self.running = False
