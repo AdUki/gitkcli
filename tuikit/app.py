@@ -131,6 +131,19 @@ class App:
             return True
         return False
 
+    def handle_interrupt(self) -> bool:
+        """Ctrl+C. While the active view has a text selection it copies the
+        selection to the clipboard and drops it (True: keep running);
+        otherwise False, and the app exits."""
+        view = self.screen.get_active_view() if self.screen else None
+        has_selection = getattr(view, "has_selection", None)
+        if has_selection is None or not has_selection():
+            return False
+        view.copy_selection_to_clipboard()
+        view.clear_selection()
+        self.screen.show_flash("Selection copied to clipboard")
+        return True
+
     def show_context_menu(self, item, view=None) -> bool:
         """A right-click on `item` (or the keyboard menu key). True if a menu
         was shown."""
@@ -207,17 +220,19 @@ class App:
         self.main_loop()
 
     def main_loop(self):
-        try:
-            user_input = True
-            while self.running:
+        user_input = True
+        while self.running:
+            try:
                 event = self._loop_pass(redraw=user_input)
                 if event is False:
                     break
                 user_input = event is not None
                 if event is not None:
                     self.dispatch_key(event)
-        except KeyboardInterrupt:
-            pass
+            except KeyboardInterrupt:
+                if not self.handle_interrupt():
+                    break
+                user_input = True
 
     def _loop_pass(self, redraw=False, busy=False):
         """One pass of the loop up to the input: poll background work and

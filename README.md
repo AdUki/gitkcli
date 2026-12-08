@@ -39,7 +39,7 @@ Commits are drawn as `*` beside box-drawing lanes - `*┤` a commit, `*┬─┐
 - **Blame integration** - trace line origins across commits with `ENTER` on diff lines
 - **Commit operations** - cherry-pick, revert, reset (soft/hard), create branches/tags
 - **Stage and commit, git gui style** - open the uncommitted changes to stage, unstage or discard whole files, hunks, single lines or a selection, and commit (or amend) from a message dialog
-- **Text selection** - drag with the mouse (whole lines in the log), `Ctrl+click` to extend, or `Shift+Up/Down` to select text, `y` copies it
+- **Text selection** - drag with the mouse (whole lines in the log), `Ctrl+click` to extend, or `Shift+Up/Down` to select text (the title bar shows `[SELECT]`), `y` or `Ctrl+C` copies it
 - **Starts anywhere** - outside a repository it offers to `git init` one instead of failing
 - **Jump history** - step back and forth through your exploration with `<---` / `--->`, across both panes
 - **Context-sensitive menus** - right-click for operations on commits, branches, tags, and more
@@ -141,6 +141,7 @@ on the row the menu was opened for.
 - `Shift+Up` / `Shift+Down`: Select whole lines from the cursor
 - `Esc` / a click / plain cursor movement: Drop the selection
 - `y`: Copy the selection, or else the selected line
+- `Ctrl+C`: Copy the selection and drop it (without a selection Ctrl+C quits)
 - `Y`: Copy the whole list
 
 ### Search

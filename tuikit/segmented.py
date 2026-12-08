@@ -282,8 +282,11 @@ class WindowTopBarItem(SegmentedListItem):
         self._base_title = txt
         self.title_segment.set_text(txt)
 
-    def set_counter(self, current: int, total: int):
-        self.title_segment.set_text(f"{self._base_title} [{current}/{total}]")
+    def set_counter(self, current: int, total: int, flag: str = ""):
+        """Show `[current/total]` after the title, then `flag` (a mode
+        marker such as ``[SELECT]``) if given."""
+        text = f"{self._base_title} [{current}/{total}]"
+        self.title_segment.set_text(f"{text} {flag}" if flag else text)
 
     def get_fill_txt(self, width):
         # Reserve one trailing column so the rule always ends "…[X]─".

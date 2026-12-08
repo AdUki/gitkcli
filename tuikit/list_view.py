@@ -656,7 +656,8 @@ class ListView(View):
     def update_header(self):
         if isinstance(self.header_item, WindowTopBarItem):
             current = self._selected + 1 if self.items else 0
-            self.header_item.set_counter(current, len(self.items))
+            flag = "[SELECT]" if self.text_selection and self.has_selection() else ""
+            self.header_item.set_counter(current, len(self.items), flag)
 
     def draw(self):
         separator_rows = []
