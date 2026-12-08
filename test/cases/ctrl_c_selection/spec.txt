@@ -1,5 +1,6 @@
 # Ctrl+C with a text selection copies it and drops the selection (the title
 # bar's [SELECT] flag goes away) instead of quitting; with none it quits.
+# The test has no display, so the copy shows the clipboard error popup.
 size      120x40
 config    default
 launch

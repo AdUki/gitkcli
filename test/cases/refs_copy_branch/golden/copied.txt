@@ -13,14 +13,14 @@
 [0;32;49mfeature/webhook-support[0m
 [0;32;49mmaster[0m
 [0;32;49mrelease/0.9[0m
-[0;31;49m┌─[0;1;31;49m Error [0;31;49m──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐[0m
-[0;31;49m│[0;39;49m                                                                                                                      [0;31;49m│[0m
-[0;31;49m│  Error copying to clipboard: [0;39;49m                                                                                        [0;31;49m│[0m
-[0;31;49m│      Pyperclip could not find a copy/paste mechanism for your system.[0;39;49m                                                [0;31;49m│[0m
-[0;31;49m│      For more information, please visit https://pyperclip.readthedocs.io/en/latest/index.html#not-implemented-error [0;39;49m [0;31;49m│[0m
-[0;31;49m│[0;39;49m                                                                                                                      [0;31;49m│[0m
-[0;31;49m│[0;37;49m                                                         [0;1;31;48;2;38;38;38m[Ok][0;37;49m                                                         [0;31;49m│[0m
-[0;31;49m└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘[0m
+[0;32;49mwip/experiment-redis[0m
+[0;32;49mwip/migrate-to-postgres[0;39;49m         [0;31;49m┌─[0;1;31;49m Error [0;31;49m──────────────────────────────────────────────┐[0m
+[0;32;49mwip/refactor-auth[0;39;49m               [0;31;49m│[0;39;49m                                                      [0;31;49m│[0m
+[0;31;49mfork/contributor-patch[0;39;49m          [0;31;49m│  Error copying to clipboard: no clipboard available[0;39;49m  [0;31;49m│[0m
+[0;31;49mfork/wip/experiment-redis[0;39;49m       [0;31;49m│[0;39;49m                                                      [0;31;49m│[0m
+[0;31;49mfork/wip/migrate-to-postgres[0;39;49m    [0;31;49m│[0;37;49m                         [0;1;31;48;2;38;38;38m[Ok][0;37;49m                         [0;31;49m│[0m
+[0;31;49mfork/wip/refactor-auth[0;39;49m          [0;31;49m└──────────────────────────────────────────────────────┘[0m
+[0;31;49morigin/abandoned/old-api[0m
 [0;31;49morigin/ahead/experimental[0m
 [0;31;49morigin/behind/old-master[0m
 [0;31;49morigin/bugfix/leaking-fd[0m
