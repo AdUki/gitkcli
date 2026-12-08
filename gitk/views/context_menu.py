@@ -330,8 +330,8 @@ class ContextMenu(Menu):
                 (
                     "refs.push",
                     "Push branch to remote",
-                    self.push_ref_to_remote,
-                    [name],
+                    self.app.git_refs.ref_push_dialog.open,
+                    [name, kind],
                     True,
                 ),
                 None,
@@ -351,8 +351,8 @@ class ContextMenu(Menu):
                 (
                     "refs.push",
                     "Push tag to remote",
-                    self.push_ref_to_remote,
-                    [name],
+                    self.app.git_refs.ref_push_dialog.open,
+                    [name, kind],
                     True,
                 ),
                 None,
@@ -423,12 +423,6 @@ class ContextMenu(Menu):
             ],
             label="[Force checkout]",
         )
-
-    def push_ref_to_remote(self, branch_name):
-        self.app.git_refs.ref_push_dialog.ref_name = branch_name
-        self.app.git_refs.ref_push_dialog.set_title(f"Push ref: {branch_name}")
-        self.app.git_refs.ref_push_dialog.clear()
-        self.app.git_refs.ref_push_dialog.show()
 
     def remove_branch(self, branch_name, force=False):
         # Safe delete by default (-d); only force (-D) after the user confirms the
@@ -503,7 +497,8 @@ class ContextMenu(Menu):
 
             for remote in remotes:
                 result = Job.run_job(
-                    self.app, ["git", "push", "--delete", remote, tag_name]
+                    self.app,
+                    ["git", "push", "--delete", remote, f"refs/tags/{tag_name}"],
                 )
                 if result.cancelled:
                     self.app.log.warning(f"Cancelled deleting tag {tag_name}")
@@ -526,7 +521,7 @@ class ContextMenu(Menu):
     def remove_remote_ref(self, remote_ref):
         remote, branch = remote_ref.split("/", 1)
         self.app.run_git(
-            ["git", "push", "--delete", remote, branch],
+            ["git", "push", "--delete", remote, f"refs/heads/{branch}"],
             ok=f"Deleted remote branch {remote_ref}",
             err="Error deleting remote branch",
             reload_refs=True,

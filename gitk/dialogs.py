@@ -162,6 +162,7 @@ class RefPushDialogPopup(Dialog):
             )
         )
         self.ref_name = ""
+        self.ref_kind = "heads"  # "heads" or "tags": qualifies the refspec
 
         # Make the buttons row navigable (Left/Right pick a button, Enter
         # activates it); default focus is [Push] so a bare Enter still pushes.
@@ -194,11 +195,22 @@ class RefPushDialogPopup(Dialog):
             return
         self._do_push(self.remote, self.ref_name, self.force.toggled)
 
+    def open(self, ref_name, kind="heads"):
+        self.ref_name = ref_name
+        self.ref_kind = kind
+        self.set_title(f"Push ref: {ref_name}")
+        self.clear()
+        self.show()
+
     def _do_push(self, remote, ref_name, force):
-        args = ["git", "push"] + (["-f"] if force else []) + [remote, ref_name]
+        # A fully qualified refspec: a bare name that is both a branch and a tag
+        # makes git fail with "src refspec ... matches more than one".
+        full = f"refs/{self.ref_kind}/{ref_name}"
+        args = ["git", "push"] + (["-f"] if force else []) + [remote, full]
+        what = "Tag" if self.ref_kind == "tags" else "Branch"
         self.app.run_git(
             args,
-            ok=f"Branch pushed {ref_name} to {remote}",
+            ok=f"{what} pushed {ref_name} to {remote}",
             err=f"Error pushing ref '{ref_name}'",
             reload_refs=True,
             force=force,
