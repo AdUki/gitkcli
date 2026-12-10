@@ -83,6 +83,9 @@ class App:
     name = "tuikit"  # shown when shelling out (Screen.run_interactive)
     screen_class = Screen
     status_bar = True  # reserve the bottom row for the function-key bar
+    # Where copies go first: clipboard.TMUX (the tmux paste buffer) or
+    # clipboard.CLIPBOARD (the system clipboard); the other is the fallback.
+    clipboard_target = clipboard.TMUX
 
     def __init__(self):
         self.running = True
@@ -140,8 +143,7 @@ class App:
         has_selection = getattr(view, "has_selection", None)
         if has_selection is None or not has_selection():
             return False
-        if view.copy_selection_to_clipboard():
-            self.screen.show_flash("Selection copied to clipboard")
+        view.copy_selection_to_clipboard()
         view.clear_selection()
         return True
 
@@ -151,13 +153,16 @@ class App:
         return False
 
     def copy_to_clipboard(self, text: str) -> bool:
-        """Put `text` on the system clipboard; False (and an error logged)
-        if it could not."""
-        error = clipboard.copy(text)
-        if error is None:
-            return True
-        self.log.error(f"Error copying to clipboard: {error}")
-        return False
+        """Put `text` on the tmux buffer or the system clipboard, the
+        preferred `clipboard_target` first, and flash where it went; False
+        (and an error logged) if neither took it."""
+        target = clipboard.copy(text, self.clipboard_target)
+        if target is None:
+            self.log.error("Error copying: no tmux or clipboard available")
+            return False
+        if self.screen:
+            self.screen.show_flash(f"Copied to {clipboard.NAMES[target]}")
+        return True
 
     def quit(self):
         self.running = False

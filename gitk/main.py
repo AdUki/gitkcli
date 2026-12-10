@@ -13,6 +13,7 @@ import subprocess
 import sys
 import typing
 
+from tuikit import clipboard
 from tuikit.dialogs import ConfirmDialog, ErrorDialog
 
 from gitk.app import App
@@ -70,6 +71,8 @@ def launch_curses(stdscr, log_args: typing.List[str]):
     app.git_diff.ignore_whitespace = _cfg["git_diff"]["ignore_whitespace"]
     app.log.view.autoscroll = _cfg["log"]["autoscroll"]
     app.split.default_view_mode = _cfg["view"]["default_mode"]
+    if _cfg["clipboard"]["target"] in clipboard.TARGETS:
+        app.clipboard_target = _cfg["clipboard"]["target"]
     app.keymap = Keymap(_cfg["keys"])
 
     app.log.info("Application started")

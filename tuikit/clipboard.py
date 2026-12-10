@@ -1,10 +1,16 @@
-"""Copy text to the system clipboard.
+"""Copy text to the tmux paste buffer or the system clipboard.
 
-The platform's own clipboard tool runs as a child: wl-copy on Wayland, xclip
-or xsel on X11, pbcopy on macOS. Each of them keeps serving the text after the
-app moves on or exits. pyperclip is the fallback (Windows, or a system with
-none of those tools). Some of its backends, such as the GTK one, hold the text
-only inside the copying process, and other apps cannot paste it.
+tmux: `tmux load-buffer -w`, when running inside tmux ($TMUX). prefix + ]
+pastes it, and with tmux's set-clipboard on, -w also hands the text on to the
+outer terminal's clipboard.
+
+System clipboard: the platform's own tool runs as a child: wl-copy on Wayland,
+xclip or xsel on X11, pbcopy on macOS. Each of them keeps serving the text
+after the app moves on or exits. pyperclip is the last resort (Windows, or a
+system with none of those tools). Some of its backends, such as the GTK one,
+hold the text only inside the copying process, and other apps cannot paste it.
+
+The preferred target is tried first and the other one if it fails.
 """
 
 from __future__ import annotations
@@ -16,6 +22,14 @@ import sys
 import typing
 
 COPY_TIMEOUT = 2.0  # seconds a tool may take to take the text
+
+TMUX, CLIPBOARD = "tmux", "clipboard"
+TARGETS = (TMUX, CLIPBOARD)
+NAMES = {TMUX: "tmux buffer", CLIPBOARD: "clipboard"}
+
+
+def in_tmux() -> bool:
+    return bool(os.environ.get("TMUX")) and shutil.which("tmux") is not None
 
 
 def _commands() -> typing.List[typing.List[str]]:
@@ -52,19 +66,33 @@ def _run(command: typing.List[str], text: str) -> bool:
     return proc.returncode == 0
 
 
-def copy(text: str) -> typing.Optional[str]:
-    """Put `text` on the clipboard. None on success, else why it failed."""
-    for command in _commands():
-        if _run(command, text):
-            return None
+def _copy_tmux(text: str) -> bool:
+    if not in_tmux():
+        return False
+    # -w (tmux 3.2+) also sets the outer terminal's clipboard; older tmux
+    # rejects the flag, so retry without it.
+    return _run(["tmux", "load-buffer", "-w", "-"], text) or _run(
+        ["tmux", "load-buffer", "-"], text
+    )
+
+
+def _copy_system(text: str) -> bool:
+    if any(_run(command, text) for command in _commands()):
+        return True
     try:
         import pyperclip
 
         pyperclip.copy(text)
-    except ImportError:
-        return "no clipboard tool found (install wl-clipboard, xclip or xsel)"
-    except Exception as e:
-        if type(e).__name__ == "PyperclipException":  # no mechanism found
-            return "no clipboard available"
-        return f"clipboard error: {e}"
+    except Exception:  # not installed, or no mechanism (PyperclipException)
+        return False
+    return True
+
+
+def copy(text: str, preferred: str = TMUX) -> typing.Optional[str]:
+    """Put `text` on the `preferred` target, or else on the other one.
+    The target that took it (TMUX or CLIPBOARD), or None if neither did."""
+    order = (CLIPBOARD, TMUX) if preferred == CLIPBOARD else (TMUX, CLIPBOARD)
+    for target in order:
+        if (_copy_tmux if target == TMUX else _copy_system)(text):
+            return target
     return None

@@ -15,7 +15,7 @@ import shlex
 from tuikit import keys as K
 from tuikit.dialogs import Dialog, InputDialog, SearchDialog
 from tuikit.tasks import SEARCHING_MESSAGE, Task
-from tuikit import colors
+from tuikit import clipboard, colors
 from tuikit.items import (
     Item,
     SeparatorItem,
@@ -424,6 +424,13 @@ class PreferencesDialogPopup(Dialog):
             ],
             MODE_FULLSCREEN,
         )
+        self.c_clipboard = ChoiceSegment(
+            [
+                (clipboard.TMUX, "tmux"),
+                (clipboard.CLIPBOARD, "clipboard"),
+            ],
+            clipboard.TMUX,
+        )
         self.input_flags = UserInputListItem()
 
         self.append(LabeledRow("Show commit ID", self.t_show_id))
@@ -435,6 +442,7 @@ class PreferencesDialogPopup(Dialog):
         self.append(LabeledRow("Autoscroll (log view)", self.t_autoscroll))
         self.append(SeparatorItem())
         self.append(LabeledRow("Default view mode", self.c_view_mode))
+        self.append(LabeledRow("Copy to priority", self.c_clipboard))
         self.append(SeparatorItem())
         self.append(
             LabeledRow(
@@ -462,6 +470,7 @@ class PreferencesDialogPopup(Dialog):
         self.t_ign_ws.set_toggled(self.app.git_diff.ignore_whitespace)
         self.t_autoscroll.set_toggled(self.app.log.view.autoscroll)
         self.c_view_mode.set_value(self.app.split.default_view_mode)
+        self.c_clipboard.set_value(self.app.clipboard_target)
         self.input_flags.set_text(self.app.git_log.pref_flags)
         self._button_row.reset_focus()
         self.dirty = True
@@ -500,6 +509,7 @@ class PreferencesDialogPopup(Dialog):
         if flags and new_flags != git_log.pref_flags:
             git_log.set_pref_flags(new_flags)
             git_log.reload_commits()
+        self.app.clipboard_target = self.c_clipboard.value
         split = self.app.split
         if self.c_view_mode.value != split.default_view_mode:
             split.default_view_mode = self.c_view_mode.value
@@ -527,6 +537,7 @@ class PreferencesDialogPopup(Dialog):
             "git_diff": {"ignore_whitespace": self.t_ign_ws.toggled},
             "log": {"autoscroll": self.t_autoscroll.toggled},
             "view": {"default_mode": self.c_view_mode.value},
+            "clipboard": {"target": self.c_clipboard.value},
         }
         # The shortcut editor saves its own section; leave "keys" as saved.
         if update_config(sections, self.app):

@@ -22,6 +22,9 @@ DEFAULT_CONFIG = {
     "git_diff": {"ignore_whitespace": False},
     "log": {"autoscroll": False},
     "view": {"default_mode": "fullscreen"},  # fullscreen | side | stacked
+    # Where copies go first: "tmux" (the tmux paste buffer, when running inside
+    # tmux) or "clipboard" (the system clipboard); the other is the fallback.
+    "clipboard": {"target": "tmux"},
     # Shortcut overrides, {action id: key spec} - see gitk/keymap.py. Only the
     # actions rebound from their default are kept; "" unbinds one.
     "keys": {},

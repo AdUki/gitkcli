@@ -144,6 +144,12 @@ on the row the menu was opened for.
 - `Ctrl+C`: Copy the selection and drop it (without a selection Ctrl+C quits)
 - `Y`: Copy the whole list
 
+Copies go to the tmux paste buffer when gitkcli runs inside tmux (`prefix + ]`
+pastes it; with tmux's `set-clipboard on` it also reaches the terminal's
+clipboard), else to the system clipboard. Preferences > **Copy to priority**
+swaps the order: the other target is the fallback. The bottom bar says where
+the text went.
+
 ### Search
 - `/`: Open search dialog
 - `n`: Search next
@@ -243,7 +249,7 @@ Right-click on items for context-sensitive operations:
 
 - Python 3.7+
 - A terminal with curses support
-- For clipboard operations: `wl-copy` (wl-clipboard) on Wayland, `xclip` or `xsel` on X11, `pbcopy` on macOS; elsewhere (e.g. Windows) `pyperclip` (`pip install gitkcli[clipboard]`)
+- For clipboard operations: tmux (inside a tmux session), or `wl-copy` (wl-clipboard) on Wayland, `xclip` or `xsel` on X11, `pbcopy` on macOS; elsewhere (e.g. Windows) `pyperclip` (`pip install gitkcli[clipboard]`)
 
 ## Configuration
 
@@ -253,6 +259,8 @@ Press **F9** to open Preferences and toggle:
 - **Ignore whitespace** in diffs
 - Log view **autoscroll**
 - **Default view mode** (fullscreen, or a side / stacked split)
+- **Copy to priority**: tmux buffer first, or the system clipboard first (`"clipboard":
+  {"target": "tmux"}` or `"clipboard"` in the config file)
 - Extra `git log` **flags**
 - **Keyboard shortcuts** (`[Edit]` opens the shortcut editor, below)
 
