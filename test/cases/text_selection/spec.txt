@@ -1,6 +1,6 @@
-# Character-wise text selection with a mouse drag in the diff pane (from a
-# column of one row to a column of a later row), drawn over the diff colours;
-# a plain click drops it. Shift+Up selects whole lines in the log.
+# A mouse drag in the diff pane selects the whole lines it crosses (from one
+# row to a later row), drawn over the diff colours; a plain click drops it.
+# Shift+Up selects lines in the log too.
 size      120x40
 config    default
 launch
