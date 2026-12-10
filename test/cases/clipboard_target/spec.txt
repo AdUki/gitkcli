@@ -1,0 +1,16 @@
+# "clipboard": {"target": "clipboard"} in the config tries the system
+# clipboard first and the tmux buffer second. The test has neither (no
+# $DISPLAY, no $TMUX), so copying a line with `y` falls through both and shows
+# the one generic error. Preferences shows the configured order.
+size      120x40
+config    clipboard_first
+launch
+wait      stable
+key       y
+wait      stable
+capture   copied
+key       <Enter>
+wait      stable
+key       <F9>
+wait      stable
+capture   prefs
