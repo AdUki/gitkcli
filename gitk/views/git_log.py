@@ -94,8 +94,6 @@ class GitLogView(ListView):
     def __init__(self, app, cli_args: typing.List[str]):
         super().__init__(app, ID_GIT_LOG, MODE_FULLSCREEN)
         self.text_selection = True
-        # A drag selects whole commit rows, copied without their graph art.
-        self.line_selection = True
         self.commits = {}  # map: git_id --> { parents, date, author, title }
 
         self.marked_commit_id = ""
@@ -320,7 +318,7 @@ class GitLogView(ListView):
         return [RunsSegment(runs, on_click)]
 
     def line_start_col(self, item) -> int:
-        """Whole-line selections and copies skip the row's graph art (and
+        """Line selections and copies skip the row's graph art (and
         the separator after it)."""
         graph = self.graph_segments(getattr(item, "id", ""))
         if not graph:

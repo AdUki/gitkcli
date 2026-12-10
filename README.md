@@ -39,7 +39,7 @@ Commits are drawn as `*` beside box-drawing lanes - `*┤` a commit, `*┬─┐
 - **Blame integration** - trace line origins across commits with `ENTER` on diff lines
 - **Commit operations** - cherry-pick, revert, reset (soft/hard), create branches/tags
 - **Stage and commit, git gui style** - open the uncommitted changes to stage, unstage or discard whole files, hunks, single lines or a selection, and commit (or amend) from a message dialog
-- **Text selection** - drag with the mouse (whole lines in the log), `Ctrl+click` to extend, or `Shift+Up/Down` to select text (the title bar shows a yellow `SELECT` flag), `y` or `Ctrl+C` copies it
+- **Line selection** - drag with the mouse, `Ctrl+click` to extend, or `Shift+Up/Down` to select whole lines (the title bar shows a yellow `SELECT` flag), `y` or `Ctrl+C` copies it
 - **Starts anywhere** - outside a repository it offers to `git init` one instead of failing
 - **Jump history** - step back and forth through your exploration with `<---` / `--->`, across both panes
 - **Context-sensitive menus** - right-click for operations on commits, branches, tags, and more
@@ -133,12 +133,12 @@ on the row the menu was opened for.
 - `Del`: Remove branch / tag / remote branch (tags and remote branches ask first)
 
 ### Clipboard and text selection (git log, git diff and Logs views)
-- Mouse drag: Select text (character-wise; past the top/bottom edge it scrolls).
-  In the git log it selects whole commit lines, copied without the graph
-- `Ctrl+click`: Extend the selection to the clicked spot (scroll first to reach
+- Mouse drag: Select whole lines (past the top/bottom edge it scrolls). In the
+  git log they are copied without the graph
+- `Ctrl+click`: Extend the selection to the clicked line (scroll first to reach
   further), or start one from the cursor. `Shift+click` does the same in
   terminals that pass it on (most, e.g. kitty, keep it for their own selection)
-- `Shift+Up` / `Shift+Down`: Select whole lines from the cursor
+- `Shift+Up` / `Shift+Down`: Select lines from the cursor
 - `Esc` / a click / plain cursor movement: Drop the selection
 - `y`: Copy the selection, or else the selected line
 - `Ctrl+C`: Copy the selection and drop it (without a selection Ctrl+C quits)
