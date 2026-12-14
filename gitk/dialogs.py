@@ -146,6 +146,11 @@ class RefPushDialogPopup(Dialog):
             self.change_remote(self.remotes[0].txt)
 
         self.force = ToggleSegment("<Force>")
+        # Optional name on the remote ("ta/master" pushed as "master" from a
+        # workspace-style repo that prefixes its own branches); empty pushes
+        # under the local name. Remembered per ref for the session.
+        self.push_as = UserInputListItem(label="Push as: ")
+        self._push_as_by_ref = {}
         self.remote_label = TextSegment("Select remote:")
         self.flags_label = TextSegment("Flags:")
         self.spacer = SpacerListItem()
@@ -187,6 +192,8 @@ class RefPushDialogPopup(Dialog):
             item = SegmentedListItem(row)
             item.is_selectable = False
             self.append(item)
+        self.push_as.is_selectable = True
+        self.append(self.push_as)
         self.append(self.spacer)
         self.append(self._button_row)
         self._selected = len(self.items) - 1
@@ -222,32 +229,43 @@ class RefPushDialogPopup(Dialog):
         if not self.remote:
             self.app.log.warning(f"No remote to push '{self.ref_name}' to")
             return
-        self._do_push(self.remote, self.ref_name, self.force.toggled)
+        dest = self.push_as.txt.strip()
+        self._push_as_by_ref[(self.ref_kind, self.ref_name)] = dest
+        self._do_push(self.remote, self.ref_name, self.force.toggled, dest)
 
     def open(self, ref_name, kind="heads"):
         self.ref_name = ref_name
         self.ref_kind = kind
         self.set_title(f"Push ref: {ref_name}")
         self.clear()
+        self.push_as.placeholder = f"(same name: {ref_name})"
+        self.push_as.set_text(self._push_as_by_ref.get((kind, ref_name), ""))
         self.show()
 
-    def _do_push(self, remote, ref_name, force):
+    def _do_push(self, remote, ref_name, force, dest=""):
         # A fully qualified refspec: a bare name that is both a branch and a tag
         # makes git fail with "src refspec ... matches more than one".
         full = f"refs/{self.ref_kind}/{ref_name}"
-        args = ["git", "push"] + (["-f"] if force else []) + [remote, full]
+        refspec, shown = full, ref_name
+        if dest and dest not in (ref_name, full):
+            # `src:dst`, dst qualified the same way unless given as refs/...
+            qualified = (
+                dest if dest.startswith("refs/") else f"refs/{self.ref_kind}/{dest}"
+            )
+            refspec, shown = f"{full}:{qualified}", f"{ref_name} as {dest}"
+        args = ["git", "push"] + (["-f"] if force else []) + [remote, refspec]
         what = "Tag" if self.ref_kind == "tags" else "Branch"
         self.app.run_git(
             args,
-            ok=f"{what} pushed {ref_name} to {remote}",
+            ok=f"{what} pushed {shown} to {remote}",
             err=f"Error pushing ref '{ref_name}'",
             reload_refs=True,
             force=force,
             reasons=("non-fast-forward", "fetch first", "would clobber"),
-            retry=lambda: self._do_push(remote, ref_name, True),
+            retry=lambda: self._do_push(remote, ref_name, True, dest),
             title=" Push rejected",
             lines=[
-                (f"Push of '{ref_name}' to '{remote}' was rejected.", Screen.C_GIT_ID),
+                (f"Push of '{shown}' to '{remote}' was rejected.", Screen.C_GIT_ID),
                 "The remote has changes you don't have locally.",
                 ("Force push? This may overwrite remote commits.", Screen.C_ERROR),
             ],
@@ -257,7 +275,10 @@ class RefPushDialogPopup(Dialog):
     def handle_key(self, event):
         key = event.key
         # Enter is routed through the buttons row (super -> ButtonRowItem) so it
-        # activates the focused button instead of always pushing.
+        # activates the focused button instead of always pushing; in the
+        # "Push as" field it pushes.
+        if key in K.ENTER_KEYS and self.get_selected() is self.push_as:
+            return self._confirm()
         if key == curses.KEY_EXIT:
             self.hide()
         elif key == curses.KEY_F1:

@@ -127,7 +127,7 @@ on the row the menu was opened for.
 - `ENTER`: Jump to the ref's commit in the log
 - `o`: Check out branch
 - `R`: Rename branch
-- `p`: Push branch / tag to a remote
+- `p`: Push branch / tag to a remote (optionally under another name: fill in "Push as:", e.g. `ta/master` as `master`)
 - `a`: Show tag annotation
 - `y`: Copy ref name
 - `Del`: Remove branch / tag / remote branch (tags and remote branches ask first)
