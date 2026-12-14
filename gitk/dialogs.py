@@ -311,6 +311,17 @@ class InsertChipSegment(ButtonSegment):
         )
 
 
+def _spaced(chips):
+    """`chips` with a blank segment between each two: 3 columns apart with
+    the row's separators, so neighbouring chips read apart."""
+    out = []
+    for chip in chips:
+        if out:
+            out.append(TextSegment(" "))
+        out.append(chip)
+    return out
+
+
 class CommandDialogPopup(InputDialog):
     """F8: run an arbitrary git command. The leading `git` is implied, so the
     user types just the arguments (e.g. `checkout main`, `stash pop`).
@@ -332,8 +343,10 @@ class CommandDialogPopup(InputDialog):
         # Header: the `$ git ` prompt on the left, the insert chips on the right.
         # The chips are rebuilt for the selected commit each time we open.
         self.prompt = TextSegment("$ git ", Screen.C_GIT_ID)
+        self.insert_label = TextSegment("Insert (Tab): ")
         self.chip_row = SegmentedListItem([self.prompt])
         self.insert_tokens = []
+        self.chips = []
         self.cycle_index = -1  # index of the last chip pasted via Tab / click
         self._tab_span = None  # (start, end) of that paste, for replace-in-place
         super().__init__(app, ID_GIT_COMMAND, " Git command", self.chip_row)
@@ -342,10 +355,10 @@ class CommandDialogPopup(InputDialog):
         """Rebuild the helper row from the selected commit's id + refs."""
         commit_id = self.app.git_log.get_selected_commit_id()
         self.insert_tokens = []
-        segments = [self.prompt, FillerSegment(), TextSegment("Insert (Tab): ")]
+        self.chips = []
         if commit_id:
             self.insert_tokens.append(commit_id[:7])
-            segments.append(
+            self.chips.append(
                 InsertChipSegment(self, 0, f"[{commit_id[:7]}]", Screen.C_GIT_ID)
             )
             head_branch = self.app.git_log.head_branch
@@ -353,16 +366,58 @@ class CommandDialogPopup(InputDialog):
                 if ref["type"] == "head":
                     continue  # the HEAD pseudo-ref duplicates the commit id chip
                 color, title = ref_color_and_title(ref, head_branch)
-                segments.append(TextSegment(" "))
-                segments.append(
+                self.chips.append(
                     InsertChipSegment(self, len(self.insert_tokens), title, color)
                 )
                 self.insert_tokens.append(ref["name"])
-        else:
-            segments.append(TextSegment("(no commit selected)", Screen.C_DIM))
-        self.chip_row.set_segments(segments)
         self.cycle_index = -1
         self._tab_span = None
+        self._layout_chips(self.app.screen.getmaxyx()[1])
+
+    def _layout_chips(self, cols):
+        """Lay the helper row out to fit a `cols`-wide screen: the chips
+        right-aligned after the `$ git ` prompt while they fit on one row,
+        else wrapped over as many rows as it takes (a commit can carry many
+        tags and branches), indented under "Insert (Tab):"."""
+        # Box (2) and padx, plus a column of air each side.
+        width = max(20, cols - 2 - self.padx - 2)
+        if not self.chips:
+            rows = [
+                [
+                    self.prompt,
+                    FillerSegment(),
+                    self.insert_label,
+                    TextSegment("(no commit selected)", Screen.C_DIM),
+                ]
+            ]
+        else:
+            one_row = [self.prompt, FillerSegment(), self.insert_label]
+            one_row += _spaced(self.chips)
+            if SegmentedListItem(one_row).natural_width() <= width:
+                rows = [one_row]
+            else:
+                rows = wrap_segments(
+                    [self.prompt, self.insert_label], self.chips, width, "   "
+                )
+                for row in rows:  # space the chips as on the single row
+                    lead = 2 if row is rows[0] else 1
+                    row[lead:] = _spaced(row[lead:])
+        bottom = self.items[-1]
+        self.items = []
+        for row in rows:
+            item = SegmentedListItem(row)
+            item.is_selectable = False
+            self.append(item)
+        self.append(self.input)
+        self.append(bottom)
+        self._selected = self.items.index(self.input)
+        self.dirty = True
+
+    def screen_size_changed(self, lines, cols):
+        if self.is_shown():  # re-wrap and re-pack the open dialog
+            self._layout_chips(cols)
+            self.pack(min_width=self.min_width, padx=self.padx)
+        super().screen_size_changed(lines, cols)
 
     def _insert_token(self, token, replace_span=None):
         inp = self.input
@@ -405,14 +460,13 @@ class CommandDialogPopup(InputDialog):
         replace = self._active_span()
         self.cycle_index = index
         self._insert_token(self.insert_tokens[index], replace)
-        self._selected = 1  # keep keyboard focus on the input field
+        self._selected = self.items.index(self.input)  # focus stays on the field
         return True
 
     def on_activated(self):
         # Reused singleton: start each open with an empty field and fresh chips.
         self.clear()
-        self._build_chips()
-        self._selected = 1
+        self._build_chips()  # also selects the input field
         super().on_activated()
 
     def handle_key(self, event):

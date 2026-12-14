@@ -250,20 +250,26 @@ def button_row(*buttons):
 
 
 def wrap_segments(label, segments, width, separator=" "):
-    """Flow `segments` after the `label` segment into rows at most `width`
-    columns wide, like wrapped words: continuation rows are indented under
-    the label's end. Returns one segment list per row (feed each to a
+    """Flow `segments` after the `label` segment (or list of segments) into
+    rows at most `width` columns wide, like wrapped words: continuation rows
+    are indented under the label's end. `separator` is the room between two
+    segments on a row (a row's first segment sits one column after the
+    label or indent). Returns one segment list per row (feed each to a
     SegmentedListItem). A segment too wide for any row still gets one."""
-    indent = label.natural_width()
-    rows = [[label]]
+    lead = list(label) if isinstance(label, (list, tuple)) else [label]
+    indent = sum(s.natural_width() for s in lead) + max(0, len(lead) - 1)
+    rows = [lead]
     used = indent
+    placed = False  # whether the current row holds a segment yet
     for segment in segments:
-        need = len(separator) + segment.natural_width()
-        if used + need > width and len(rows[-1]) > 1:
+        need = (len(separator) if placed else 1) + segment.natural_width()
+        if used + need > width and placed:
             rows.append([TextSegment(" " * indent)])
             used = indent
+            need = 1 + segment.natural_width()
         rows[-1].append(segment)
         used += need
+        placed = True
     return rows
 
 
