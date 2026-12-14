@@ -1,0 +1,35 @@
+# Push a branch under another name on the remote: a workspace-style repo
+# prefixes its own branches ("ta/master") and pushes them unprefixed. The
+# push dialog's optional "Push as:" field (empty = same name, shown as a dim
+# hint) makes the refspec refs/heads/ta/master:refs/heads/master. The push
+# goes to a private bare remote ("dest", sorted first so preselected), never
+# the shared fixture remotes. Reopening the dialog remembers the name.
+size      120x40
+config    default
+run       git branch ta/master master && git init -q --bare ../dest.git && git remote add dest ../dest.git
+launch
+key       <F2>
+wait      stable
+key       j*14
+key       <F7>
+wait      stable
+key       <Down>*4
+key       <Enter>
+wait      stable
+capture   push_dialog
+key       <Up>
+text      "master"
+wait      stable
+capture   push_as_typed
+key       <Enter>
+wait      stable
+capture   pushed
+key       j*14
+key       <F7>
+wait      stable
+key       <Down>*4
+key       <Enter>
+wait      stable
+capture   reopened_remembers
+key       <Esc>
+wait      stable
