@@ -1,0 +1,21 @@
+# Apply ("A") stash@{0}, which conflicts with HEAD (both edit src/main.py): the
+# error dialog shows git's CONFLICT line (git prints it on stdout), the stash
+# stays listed, and the log shows the half-applied tree as uncommitted (g:
+# the pseudo-rows sit above HEAD, off the top of the view).
+size      120x40
+config    default
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       A
+wait      stable
+capture   conflict
+key       <Enter>
+key       <F1>
+wait      stable
+key       g
+capture   conflict_log

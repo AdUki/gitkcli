@@ -1,0 +1,18 @@
+# Drop a stash from the refs view: Del on stash@{1} asks first (red [Drop]),
+# Del again confirms; the list reloads with four stashes, renumbered.
+size      120x40
+config    default
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       j
+key       <Del>
+wait      stable
+capture   confirm
+key       <Del>
+wait      stable
+capture   dropped

@@ -1,0 +1,15 @@
+# Enter on a stash entry shows its changes (stash^1 -> stash, what
+# `git stash show -p` shows) in the diff view, instead of jumping to a commit
+# the log does not hold.
+size      120x40
+config    default
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       <Enter>
+wait      stable
+capture   stash_diff

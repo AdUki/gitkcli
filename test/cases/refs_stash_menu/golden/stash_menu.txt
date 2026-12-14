@@ -1,0 +1,40 @@
+[0;38;2;138;138;138;49m─ Git references [50/73] ────────────────────────────────────────────────────────────────────────────────────────── [0;31;49m[X][0;38;2;138;138;138;49m─[0m
+[0;31;49morigin/feature/dark-mode[0m
+[0;31;49morigin/feature/login-flow[0m
+[0;31;49morigin/feature/profile-page[0m
+[0;31;49morigin/feature/webhook-support[0m
+[0;31;49morigin/master[0m
+[0;31;49morigin/release/0.8.x-maintenance[0m
+[0;31;49morigin/release/0.9[0m
+[0;31;49morigin/review/pr-1234[0m
+[0;31;49morigin/wip/experiment-redis[0m
+[0;31;49morigin/wip/migrate-to-postgres[0m
+[0;31;49morigin/wip/refactor-auth[0m
+[0;31;49morigin/wip/someone-else-experiment[0m
+[0;31;49mupstream/feature/api-pagination[0m
+[0;31;49mupstream/feature/caching-layer[0m
+[0;31;49mupstream/feature/csv-export[0m
+[0;31;49mupstream/feature/dark-mode[0m
+[0;31;49mupstream/feature/login-flow[0m
+[0;31;49mupstream/legacy-import[0m
+[0;31;49mupstream/master[0m
+[0;1;36;49mstash@{0}[0m
+[0;1;36;48;2;38;38;38mstash@{1}                                                                                                               [0m
+[0;34;49m┌──────────────────────────────┐[0m
+[0;34;49m│[0;37;49m Show stash changes[0;39;49m     [0;34;49mEnter │[0m
+[0;34;49m├──────────────────────────────┤[0m
+[0;34;49m│[0;37;49m Apply this stash[0;39;49m           [0;34;49mA │[0m
+[0;34;49m│[0;37;49m Pop this stash[0;39;49m             [0;34;49mP │[0m
+[0;34;49m│[0;37;49m Create branch from stash[0;39;49m   [0;34;49mB │[0m
+[0;34;49m│[0;37;49m Copy stash name[0;39;49m            [0;34;49my │[0m
+[0;34;49m├──────────────────────────────┤[0m
+[0;34;49m│[0;31;49m Drop this stash...[0;39;49m       [0;34;49mDel │[0m
+[0;34;49m└──────────────────────────────┘[0m
+[0;33;49mpost-refactor[0m
+[0;33;49mpre-refactor[0m
+[0;33;49mv0.1.0[0m
+[0;33;49mv0.2.0[0m
+[0;33;49mv0.3.0[0m
+[0;33;49mv0.4.0[0m
+[0;33;49mv0.5.0[0m
+[0;37;49m 1[0;30;46mGit Log   [0;37;49m 2[0;30;46mGit Refs  [0;37;49m 3[0;30;46mGit Diff  [0;37;49m 4[0;30;46mLogs      [0;37;49m 5[0;30;46mRefresh   [0;37;49m 6[0;30;46mSearch    [0;37;49m 7[0;30;46mContext   [0;37;49m 8[0;30;46mCommand   [0;37;49m 9[0;30;46mConfig    [0;37;49m10[0;30;46mQuit     [0m

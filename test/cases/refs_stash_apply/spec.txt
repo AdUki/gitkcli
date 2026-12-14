@@ -1,0 +1,19 @@
+# Apply ("A") a stash that applies cleanly (a fresh one pushed on HEAD): the
+# stash stays listed (six stashes), and the log gains the uncommitted row.
+size      120x40
+config    default
+run       printf "note\n" >> src/main.py && git stash push -q -m "clean note"
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       A
+wait      2.5
+capture   applied_refs
+key       <F1>
+wait      stable
+key       g
+capture   applied_log

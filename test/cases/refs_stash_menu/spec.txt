@@ -1,0 +1,16 @@
+# Context menu for a stash entry. The refs view lists every stash, stash@{0}..
+# stash@{4} (not just refs/stash); search "stash" lands on stash@{0}, j moves
+# to stash@{1}, F7 opens its menu: show / apply / pop / branch / copy / drop.
+size      120x40
+config    default
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       j
+key       <F7>
+wait      stable
+capture   stash_menu

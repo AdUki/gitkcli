@@ -1,0 +1,20 @@
+# Pop ("P") a stash that applies cleanly (a fresh one pushed on HEAD): it is
+# applied and dropped, so the refs list reloads with the five fixture stashes,
+# and the log shows the popped change as uncommitted.
+size      120x40
+config    default
+run       printf "note\n" >> src/main.py && git stash push -q -m "clean note"
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       P
+wait      2.5
+capture   popped_refs
+key       <F1>
+wait      stable
+key       g
+capture   popped_log

@@ -1,0 +1,22 @@
+# "Create branch from stash" ("B") on stash@{0}: name it, Enter runs
+# `git stash branch`; the new branch is checked out at the stash's base with
+# the changes applied, and the stash is dropped.
+size      120x40
+config    default
+launch
+key       <F2>
+wait      stable
+key       /
+text      "stash"
+key       <Enter>
+wait      stable
+key       B
+wait      stable
+capture   prompt
+text      "from-stash"
+key       <Enter>
+wait      2.5
+capture   branched_refs
+key       <F1>
+wait      stable
+capture   branched_log
