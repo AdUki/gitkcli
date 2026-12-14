@@ -1,0 +1,29 @@
+# Many remotes (a worktree setup with a remote per customer) on a narrow
+# screen: the push dialog wraps the remote toggles over several rows,
+# indented under "Select remote:", with the flags right-aligned on the last
+# row. Tab still cycles across the rows, a click on a wrapped row picks
+# the remote under it; growing the screen re-flows the dialog back to one
+# row.
+size      60x24
+config    default
+run       for r in analogdevices burmester kef klipsch marshall naim nordic scratchpad sonoro voxativ; do git remote add $r /nonexistent/$r; done
+launch
+key       <F2>
+wait      stable
+key       j
+key       <F7>
+wait      stable
+key       <Down>*4
+key       <Enter>
+wait      stable
+capture   wrapped
+key       <Tab>*4
+wait      stable
+capture   tab_next_row
+mouse     click 23 11
+wait      stable
+capture   clicked_third_row
+resize    180x24
+capture   widened
+key       <Esc>
+wait      stable
