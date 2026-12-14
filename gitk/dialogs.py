@@ -23,7 +23,7 @@ from tuikit.items import (
     TextListItem,
     UserInputListItem,
 )
-from tuikit.segmented import LabeledRow, SegmentedListItem, button_row
+from tuikit.segmented import LabeledRow, SegmentedListItem, button_row, wrap_segments
 from tuikit.segments import (
     ButtonSegment,
     ChoiceSegment,
@@ -146,21 +146,16 @@ class RefPushDialogPopup(Dialog):
             self.change_remote(self.remotes[0].txt)
 
         self.force = ToggleSegment("<Force>")
-        self.append(
-            SegmentedListItem(
-                [TextSegment("Select remote:")]
-                + self.remotes
-                + [FillerSegment(), TextSegment("Flags:"), self.force]
-            )
-        )
-
-        self.append(SpacerListItem())
+        self.remote_label = TextSegment("Select remote:")
+        self.flags_label = TextSegment("Flags:")
+        self.spacer = SpacerListItem()
         self.set_button_row(
             button_row(
                 ButtonSegment("[Push]", self._confirm),
                 ButtonSegment("[Cancel]", self.hide),
             )
         )
+        self._layout_remotes(self.app.screen.getmaxyx()[1])
         self.ref_name = ""
         self.ref_kind = "heads"  # "heads" or "tags": qualifies the refspec
 
@@ -172,6 +167,40 @@ class RefPushDialogPopup(Dialog):
         self.hide()
         self.push_ref()
         return True
+
+    def _layout_remotes(self, cols):
+        """Lay the remote toggles out to fit a `cols`-wide screen: one row with
+        the flags at its right end while they all fit, else wrapped over as
+        many rows as it takes (a worktree setup can have a remote per
+        customer), the flags right-aligned on the last row or their own."""
+        # Box (2) and padx, plus a column of air each side.
+        width = max(20, cols - 2 - self.padx - 2)
+        flags = [FillerSegment(), self.flags_label, self.force]
+        rows = wrap_segments(self.remote_label, self.remotes, width)
+        row_width = sum(s.natural_width() + 1 for s in rows[-1] + flags) - 1
+        if row_width <= width:
+            rows[-1] += flags
+        else:
+            rows.append(flags)
+        self.items = []
+        for row in rows:
+            item = SegmentedListItem(row)
+            item.is_selectable = False
+            self.append(item)
+        self.append(self.spacer)
+        self.append(self._button_row)
+        self._selected = len(self.items) - 1
+        self.dirty = True
+
+    def show(self):
+        self._layout_remotes(self.app.screen.getmaxyx()[1])
+        super().show()
+
+    def screen_size_changed(self, lines, cols):
+        if self.is_shown():  # re-wrap and re-pack the open dialog
+            self._layout_remotes(cols)
+            self.pack(min_width=self.min_width, padx=self.padx)
+        super().screen_size_changed(lines, cols)
 
     def on_activated(self):
         self._button_row.reset_focus()

@@ -249,6 +249,24 @@ def button_row(*buttons):
     return ButtonRowItem([FillerSegment(), *buttons, FillerSegment()])
 
 
+def wrap_segments(label, segments, width, separator=" "):
+    """Flow `segments` after the `label` segment into rows at most `width`
+    columns wide, like wrapped words: continuation rows are indented under
+    the label's end. Returns one segment list per row (feed each to a
+    SegmentedListItem). A segment too wide for any row still gets one."""
+    indent = label.natural_width()
+    rows = [[label]]
+    used = indent
+    for segment in segments:
+        need = len(separator) + segment.natural_width()
+        if used + need > width and len(rows[-1]) > 1:
+            rows.append([TextSegment(" " * indent)])
+            used = indent
+        rows[-1].append(segment)
+        used += need
+    return rows
+
+
 class FlagSegment(TextSegment):
     """Text on a solid background (black on yellow), for a mode flag on a
     title bar that must catch the eye."""
