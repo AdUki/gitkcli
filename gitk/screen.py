@@ -40,6 +40,8 @@ class Screen(tuikit.Screen):
     # Commit-graph lane colours: C_LANE + 0 .. C_LANE + LANE_COLORS - 1.
     C_LANE = colors.APP_FIRST + 11
     LANE_COLORS = 6
+    # The stash label on a commit row: black on grey, in every row state.
+    C_STASH_LABEL = C_LANE + LANE_COLORS
 
     def define_colors(self):
         define = colors.define
@@ -54,6 +56,18 @@ class Screen(tuikit.Screen):
         define(Screen.C_HEAD, curses.COLOR_BLUE)
         define(Screen.C_STASH, curses.COLOR_CYAN)
         define(Screen.C_REF_REMOTE, curses.COLOR_RED)
+        grey = 250  # the 8-colour tier collapses it to white
+        define(
+            Screen.C_STASH_LABEL,
+            curses.COLOR_BLACK,
+            grey,
+            -1,
+            grey,
+            -1,
+            grey,
+            -1,
+            grey,
+        )
         for i, fg in enumerate(
             (
                 curses.COLOR_GREEN,

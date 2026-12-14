@@ -38,6 +38,8 @@ class RefSegment(TextSegment):
     def __init__(self, ref, head_branch=""):
         self.ref = ref
         color, txt = ref_color_and_title(ref, head_branch)
+        if ref["type"] == "stash":
+            color = Screen.C_STASH_LABEL
         super().__init__(txt, color)
 
     def get_context_menu(self):

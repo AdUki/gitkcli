@@ -376,6 +376,36 @@ class ContextMenu(Menu):
                     True,
                 ),
             ]
+        if kind == "stash" and name.startswith("stash@{"):
+            return [
+                # Enter is the row's own action (activate), not a keymap binding.
+                ("", "Show stash changes", self.show_stash, [name], True),
+                None,
+                (
+                    "refs.stash_apply",
+                    "Apply this stash",
+                    self.stash_apply,
+                    [name],
+                    True,
+                ),
+                ("refs.stash_pop", "Pop this stash", self.stash_pop, [name], True),
+                (
+                    "refs.stash_branch",
+                    "Create branch from stash",
+                    self.app.git_refs.new_ref_dialog.branch_from_stash,
+                    [name],
+                    True,
+                ),
+                ("refs.copy_name", "Copy stash name", copy, [name], True),
+                None,
+                (
+                    "refs.remove",
+                    "Drop this stash...",
+                    self.confirm_drop_stash,
+                    [name],
+                    True,
+                ),
+            ]
         return [("refs.copy_name", "Copy ref name", copy, [name], True)]
 
     def run_ref_action(self, data, action_id) -> bool:
@@ -393,8 +423,68 @@ class ContextMenu(Menu):
         for entry in self.ref_actions(item.data):
             if entry is None:
                 self.append(SeparatorItem())
+            elif not entry[0]:
+                _, label, action, args, enabled = entry
+                self._append(label, action, args, enabled, shortcut="Enter")
             else:
                 self._append_action(*entry)
+
+    def show_stash(self, name):
+        """What `git stash show -p` shows: the stash against its base commit."""
+        ids = Job.run_job(
+            self.app, ["git", "rev-parse", f"{name}^1", name]
+        ).stdout.split()
+        if len(ids) != 2:
+            self.app.log.error(f"Error reading {name}")
+            return
+        self.app.git_diff.show_diff(*ids)
+        self.app.git_diff.show()
+
+    def _run_stash(self, command, name, done, reload_refs):
+        # -q: on a conflict git then prints just the CONFLICT lines, which the
+        # error dialog shows.
+        result = self.app.run_git(
+            ["git", "stash", command, "-q", name],
+            ok=f"{done} {name}",
+            err=f"Error: git stash {command} {name}",
+            reload_refs=reload_refs,
+            check_uncommitted=True,
+        )
+        if result.returncode != 0 and not result.cancelled:
+            # A conflicting apply still writes to the tree: show what it did.
+            self.app.git_log.check_uncommitted_changes()
+
+    def stash_apply(self, name):
+        self._run_stash("apply", name, "Applied", reload_refs=False)
+
+    def stash_pop(self, name):
+        # A pop that conflicts keeps the stash (git drops it only after a clean
+        # apply); reloading the refs is only needed on success.
+        self._run_stash("pop", name, "Popped", reload_refs=True)
+
+    def confirm_drop_stash(self, name):
+        """Dropping a stash throws its changes away: ask first."""
+        self.app.confirm_dialog.confirm(
+            " Drop stash",
+            [
+                (f"Drop '{name}'?", Screen.C_GIT_ID),
+                ("Its changes will be lost.", Screen.C_ERROR),
+            ],
+            lambda: self.drop_stash(name),
+            confirm_label="[Drop]",
+            # The drop key (Del by default) again = drop.
+            confirm_keys=(self.app.keymap.key("refs.remove"),),
+        )
+
+    def drop_stash(self, name):
+        self.app.run_git(
+            ["git", "stash", "drop", name],
+            ok=f"Dropped {name}",
+            err=f"Error dropping {name}",
+            reload_refs=True,
+            # Local and instant; the stash disappears from the refs list.
+            quiet=True,
+        )
 
     def checkout_branch(self, branch_name, force=False):
         args = ["git", "checkout"] + (["-f"] if force else []) + [branch_name]

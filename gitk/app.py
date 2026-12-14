@@ -120,7 +120,9 @@ class App(tuikit.App):
                     confirm_keys=confirm_keys,
                 )
             else:
-                self.log.error(f"{err}: {result.stderr}")
+                # Some failures only report on stdout (a stash apply's
+                # "CONFLICT (content): ..." lines).
+                self.log.error(f"{err}: {result.stderr or result.stdout}")
         finally:
             # Only touch the bar if it still shows OUR message: a refresh above
             # may have started a streaming reload (reload_commits) that owns the

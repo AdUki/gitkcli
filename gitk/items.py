@@ -31,7 +31,10 @@ class RefListItem(TextListItem):
 
     def activate(self) -> bool:
         app = self.get_app()
-        if app.git_log.jump_to_commit(self.data["id"]):
+        if self.data["type"] == "stash" and self.data["name"].startswith("stash@{"):
+            # A stash commit is off the log's history: show its changes instead.
+            app.context_menu.show_stash(self.data["name"])
+        elif app.git_log.jump_to_commit(self.data["id"]):
             app.git_log.show()
         else:
             app.log.warning(f"Commit with hash {self.data['id']} not found")

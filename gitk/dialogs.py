@@ -739,6 +739,7 @@ class NewRefDialogPopup(InputDialog):
         self.commit_id = ""
         self.ref_type = ""  # branch or tag
         self.rename_from = ""  # branch being renamed; '' means create mode
+        self.stash = ""  # stash@{N} to branch from (git stash branch)
         self.prompt = TextSegment("Specify the new branch name:")
         super().__init__(
             app,
@@ -758,6 +759,7 @@ class NewRefDialogPopup(InputDialog):
             self.app.log.warning(f"Select a commit to create a {ref_type} from")
             return
         self.rename_from = ""
+        self.stash = ""
         self.commit_id = commit_id
         self.ref_type = ref_type
         self.set_title(f" New {ref_type.capitalize()}")
@@ -772,9 +774,21 @@ class NewRefDialogPopup(InputDialog):
             self.app.log.warning("Select a branch to rename")
             return
         self.rename_from = old_name
+        self.stash = ""
         self.ref_type = "branch"
         self.set_title(" Rename Branch")
         self.prompt.set_text(f"Rename '{old_name}' to:")
+        self.clear()
+        self.show()
+
+    def branch_from_stash(self, stash):
+        """`git stash branch`: a new branch at the stash's base commit, checked
+        out, with the stash applied (and dropped, when it applies cleanly)."""
+        self.rename_from = ""
+        self.stash = stash
+        self.ref_type = "branch"
+        self.set_title(" Branch from Stash")
+        self.prompt.set_text(f"New branch for '{stash}':")
         self.clear()
         self.show()
 
@@ -798,6 +812,8 @@ class NewRefDialogPopup(InputDialog):
             return
         if self.rename_from:
             self._rename_branch(self.rename_from, self.input.txt, self.force.toggled)
+        elif self.stash:
+            self._branch_from_stash(self.stash, self.input.txt)
         else:
             self._create_ref(
                 self.ref_type, self.input.txt, self.commit_id, self.force.toggled
@@ -825,6 +841,17 @@ class NewRefDialogPopup(InputDialog):
             label="[Overwrite]",
             # Local and instant; the renamed branch shows up in the refs list.
             quiet=True,
+        )
+
+    def _branch_from_stash(self, stash, name):
+        # No force variant: git stash branch has none (and it refuses a name
+        # that already exists, which the error dialog then reports).
+        self.app.run_git(
+            ["git", "stash", "branch", name, stash],
+            ok=f"Created branch {name} from {stash}",
+            err=f"Error creating branch from {stash}",
+            refresh_head=True,
+            reload_refs=True,
         )
 
     def _create_ref(self, ref_type, name, commit_id, force):

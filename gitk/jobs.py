@@ -889,6 +889,7 @@ class GitRefsJob(Job):
     def __init__(self, app):
         super().__init__(app, ID_GIT_REFS)
         self.cmd = "git show-ref --head --dereference"
+        self.stashes = []  # [commit id, "stash@{N}"], newest first
 
     def start_job(self, args=[], on_finished=None):
         self.app.git_refs.refs.clear()
@@ -898,6 +899,17 @@ class GitRefsJob(Job):
         ).stdout.rstrip()
         if self.app.git_log.head_branch == "HEAD":
             self.app.git_log.head_branch = ""
+
+        # show-ref only knows refs/stash (the newest stash); its reflog holds
+        # the whole stack. Each entry becomes its own "stash" ref, stash@{N},
+        # listed where refs/stash comes in, so every stash gets its menu.
+        self.stashes = [
+            line.split(" ", 1)
+            for line in Job.run_job(
+                self.app, ["git", "stash", "list", "--format=%H %gd"]
+            ).stdout.splitlines()
+            if " " in line
+        ]
 
         super().start_job(args, on_finished)
 
@@ -913,6 +925,13 @@ class GitRefsJob(Job):
         }
 
     def process_item(self, item):
+        if item["type"] == "stash" and self.stashes:
+            for stash_id, name in self.stashes:
+                self._add_ref({"id": stash_id, "type": "stash", "name": name})
+            return
+        self._add_ref(item)
+
+    def _add_ref(self, item):
         id = item["id"]
 
         if item["type"] == "tags" and item["name"].endswith("^{}"):

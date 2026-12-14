@@ -86,7 +86,10 @@ ACTIONS = [
     Action("refs.copy_name", "refs", "Copy ref name", "y"),
     Action("refs.push", "refs", "Push ref to remote", "p"),
     Action("refs.tag_annotation", "refs", "Show tag annotation", "a"),
-    Action("refs.remove", "refs", "Remove this ref", "Del"),
+    Action("refs.stash_apply", "refs", "Apply this stash", "A"),
+    Action("refs.stash_pop", "refs", "Pop this stash", "P"),
+    Action("refs.stash_branch", "refs", "Create branch from stash", "B"),
+    Action("refs.remove", "refs", "Remove this ref / drop stash", "Del"),
 ]
 
 ACTIONS_BY_ID = {action.id: action for action in ACTIONS}
