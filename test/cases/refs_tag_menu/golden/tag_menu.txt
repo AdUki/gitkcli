@@ -1,8 +1,4 @@
-[0;38;2;138;138;138;49m─ Git references [50/69] ────────────────────────────────────────────────────────────────────────────────────────── [0;31;49m[X][0;38;2;138;138;138;49m─[0m
-[0;32;49mmaster[0m
-[0;32;49mrelease/0.9[0m
-[0;32;49mwip/experiment-redis[0m
-[0;32;49mwip/migrate-to-postgres[0m
+[0;38;2;138;138;138;49m─ Git references [54/73] ────────────────────────────────────────────────────────────────────────────────────────── [0;31;49m[X][0;38;2;138;138;138;49m─[0m
 [0;32;49mwip/refactor-auth[0m
 [0;31;49mfork/contributor-patch[0m
 [0;31;49mfork/wip/experiment-redis[0m
@@ -29,7 +25,11 @@
 [0;31;49morigin/wip/refactor-auth[0m
 [0;31;49morigin/wip/someone-else-experiment[0m
 [0;31;49mupstream/feature/api-pagination[0m
-[0;34;49m┌─────────────────────────┐[0;31;49myer[0m
+[0;31;49mupstream/feature/caching-layer[0m
+[0;31;49mupstream/feature/csv-export[0m
+[0;31;49mupstream/feature/dark-mode[0m
+[0;31;49mupstream/feature/login-flow[0m
+[0;34;49m┌─────────────────────────┐[0m
 [0;34;49m│[0;37;49m Copy tag name[0;39;49m         [0;34;49my │[0m
 [0;34;49m│[0;37;49m Show tag annotation[0;39;49m   [0;34;49ma │[0m
 [0;34;49m├─────────────────────────┤[0m
