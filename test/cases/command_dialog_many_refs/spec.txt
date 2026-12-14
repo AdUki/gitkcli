@@ -1,0 +1,24 @@
+# A commit carrying many tags and branches on a narrow screen: the F8
+# dialog wraps its insert chips over several rows, indented under
+# "Insert (Tab):", with the input field below the last row. Tab still
+# cycles across the rows, a click on a wrapped row's chip pastes that
+# one, and growing the screen re-flows the chips back to one row.
+size      60x24
+config    default
+run       for t in v2.0.0 v2.0.1 release-2025 customer-kef customer-naim nightly; do git tag $t a77abfa; done; git branch hotfix/pagination a77abfa; git branch feature/long-branch-name a77abfa
+launch
+key       <Down>
+wait      stable
+key       <F8>
+wait      stable
+capture   wrapped
+key       <Tab>*5
+wait      stable
+capture   tab_next_row
+mouse     click 44 12
+wait      stable
+capture   clicked_wrapped_row
+resize    220x24
+capture   widened
+key       <Esc>
+wait      stable
