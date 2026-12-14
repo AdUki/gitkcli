@@ -211,11 +211,17 @@ class UserInputListItem(Item):
     (Ctrl+Left/Right), word delete (Ctrl+Backspace), clear (Ctrl+Del), click
     to place the cursor. Scrolls horizontally to keep the cursor visible.
     `mask` (a character, e.g. "*") is drawn in place of each typed one: a
-    password field. `indent` blank columns go before the field."""
+    password field. `indent` blank columns go before the field, or
+    `label` (e.g. "Name: ") in its place. `placeholder` is a dim hint shown
+    after the cursor while the field is empty."""
 
-    def __init__(self, color=colors.NORMAL, mask="", indent=0):
+    def __init__(
+        self, color=colors.NORMAL, mask="", indent=0, label="", placeholder=""
+    ):
         super().__init__()
-        self.indent = indent
+        self.label = label
+        self.indent = len(label) if label else indent
+        self.placeholder = placeholder
         self.txt = ""
         self.offset = 0
         self.cursor_pos = 0
@@ -231,7 +237,8 @@ class UserInputListItem(Item):
         return self.txt
 
     def natural_width(self) -> int:
-        return self.indent + len(self.txt) + 1  # + the cursor cell after it
+        # + the cursor cell after the text
+        return self.indent + max(len(self.txt), len(self.placeholder)) + 1
 
     def set_text(self, txt: str):
         self.txt = txt
@@ -309,13 +316,23 @@ class UserInputListItem(Item):
         # `width`: the cursor is a 1-col block between the text on its left and
         # right, so the text occupies `field` = width-1 columns.
         if self.indent:
-            win.addstr(" " * self.indent, colors.attr(self.color))
+            win.addstr(
+                self.label[: self.indent].ljust(self.indent), colors.attr(self.color)
+            )
             width -= self.indent
         field = max(1, width - 1)
         if self.cursor_pos < self.offset:
             self.offset = self.cursor_pos
         elif self.cursor_pos - self.offset > field:
             self.offset = self.cursor_pos - field
+
+        if not self.txt and self.placeholder:
+            hint = self.placeholder[: max(0, width - 1)]
+            win.addch(ord(" "), curses.A_REVERSE | curses.A_BLINK)
+            win.addstr(hint, colors.attr(colors.DIM, selected, marked))
+            pad = " " * max(0, width - 1 - len(hint))
+            win.addstr(pad, colors.attr(self.color, selected, marked, matched))
+            return
 
         txt = self.mask * len(self.txt) if self.mask else self.txt
         left_txt = txt[self.offset : self.cursor_pos]
